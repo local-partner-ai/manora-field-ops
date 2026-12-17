@@ -29,7 +29,7 @@ img{max-width:100%;display:block}
 #splash .sub{margin-top:8px;color:#9fb6cf}
 #splash.gone{opacity:0;pointer-events:none}
 
-#top{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;padding:calc(var(--st) + 10px) 16px 12px;display:flex;align-items:center;gap:12px}
+#top{position:sticky;top:0;z-index:20;background:#0e3a66;color:#fff;padding:calc(var(--st) + 10px) 16px 12px;display:flex;align-items:center;gap:12px}
 .logo{display:flex;align-items:center;gap:9px;color:#fff;text-decoration:none;font:400 21px/1 Barlow,sans-serif;letter-spacing:.06em}
 .logo svg{width:30px;height:30px;flex:none}
 .logo span small{display:block;font-size:10.5px;letter-spacing:.28em;color:#b9cde3;margin-top:3px}
@@ -237,7 +237,8 @@ canvas.sigpad{width:100%;height:160px;background:#fff;border:1.5px dashed #b6c4d
 #toast.top.on{transform:translate(-50%,0)}
 
 .btn svg{flex:none}
-body::before{content:'';position:fixed;top:0;left:0;right:0;height:var(--st);background:var(--navy);z-index:30;pointer-events:none}
+/* iOS 26 home-screen apps draw a system blur at the top edge unless a real, opaque, fixed, full-width element sits there */
+#edge{position:fixed;top:0;left:0;right:0;height:max(14px,var(--st));background:#0e3a66;z-index:40;pointer-events:none}
 
 /* sizing guards: pills, buttons and controls never shrink below their label */
 .chip{flex:none;white-space:nowrap;padding:4px 11px;line-height:1.35}
