@@ -106,7 +106,7 @@ const RT={DAR:'Daily Activity Report',VSR:'Vessel Survey Report'};
 
 /* ---------- toast / sheet ---------- */
 let tt;
-function toast(msg,icon='check'){const t=$('#toast');t.innerHTML=ic(icon)+'<span>'+esc(msg)+'</span>';t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2800)}
+function toast(msg,icon='check'){const t=$('#toast');t.innerHTML=ic(icon)+'<span>'+esc(msg)+'</span>';t.classList.toggle('top',!$('#sheet').hidden);t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2800)}
 function sheet(html,onMount){const s=$('#sheet');s.innerHTML=`<div class="pane" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;s.hidden=false;document.body.style.overflow='hidden';s.onclick=e=>{if(e.target===s||e.target.closest('[data-close]'))closeSheet()};onMount&&onMount(s.firstElementChild)}
 function closeSheet(){const s=$('#sheet');s.hidden=true;s.innerHTML='';document.body.style.overflow='';stopRec&&stopRec()}
 const sheetHead=(t,sub='')=>`<div class="sh"><div><h2>${esc(t)}</h2>${sub?`<div class="mute sm">${sub}</div>`:''}</div><button class="iconbtn" data-close aria-label="Close" style="color:var(--navy)">${ic('x')}</button></div>`;
@@ -120,7 +120,7 @@ function renderTop(){
  const u=U();const n=nudges().length;
  $('#top').innerHTML=`<a class="logo" href="#today" aria-label="Manora home">${MARK()}<span>MANORA<small>FIELD OPS</small></span></a><span class="sp"></span>
  <button class="iconbtn" id="bell" aria-label="Reminders">${ic('bell')}${n?'<span class="dot"></span>':''}</button>
- <button class="who" id="who" aria-label="Switch role"><span class="av" style="background:${u.color}">${u.initials}</span><span class="r"><b>${esc(u.name.split(' ')[0])}</b>${esc(S0.ROLE_LABEL[u.role])}</span></button>`;
+ <button class="who" id="who" aria-label="Switch role"><span class="av" style="background:${u.color}">${u.initials}</span><span class="r"><b>${esc(u.name.split(' ')[0])}</b>${({director:'Director',manager:'Site Manager',field:'Field Rep'})[u.role]}</span></button>`;
  $('#who').onclick=roleSheet;$('#bell').onclick=bellSheet;
 }
 function renderTabs(){
@@ -205,7 +205,7 @@ function vToday(){
   <div class="row sb"><span class="chip dark">● Live job</span><span class="mute xs">${esc(p.ref)}</span></div>
   <h2 style="margin-top:10px;font-size:26px">${esc(p.name)}</h2>
   <div class="mute sm">${esc(v.name)} · ${esc(p.berth)}, ${esc(p.port)}</div>
-  <div class="kpis"><div class="kpi"><b>${crewOnSite(p.id).length}</b><span>Crew on site</span></div><div class="kpi"><b>${lifts}/${p.cargo.length}</b><span>Pieces ashore</span></div><div class="kpi"><b>${open}</b><span>Open objectives</span></div></div>
+  <div class="kpis"><div class="kpi"><b>${crewOnSite(p.id).length}</b><span>Crew on site</span></div><div class="kpi"><b>${lifts}/${p.cargo.length}</b><span>Pieces ashore</span></div><div class="kpi"><b>${open}</b><span>To-dos open</span></div></div>
  </a>
  <div class="quick" style="margin-bottom:14px">
   <button data-act="logEntry">${ic('pen')}Log entry</button><button data-act="photo">${ic('camera')}Photo</button><button data-act="voice">${ic('mic')}Voice note</button><button data-act="scan">${ic('scan')}Scan notes</button>
@@ -328,15 +328,16 @@ function reportData(r){
 }
 function paperHTML(r){
  const d=reportData(r),{p,v}=d;
- const sigBlock=`<div class="sig"><div>${r.signed?.img?`<img src="${r.signed.img}" alt="">`:''}<b style="color:#1a2430">${esc(r.signed?.name||'')}</b><br>For Manora Logistics</div><div>${r.signed?.wimg?`<img src="${r.signed.wimg}" alt="">`:''}<b style="color:#1a2430">${esc(r.signed?.witness||'')}</b><br>Witnessed by (vessel)</div></div>`;
+ const sigCell=(img,name,role)=>`<div><div class="sl">${img?`<img src="${img}" alt="Signature">`:''}</div><b>${esc(name||'')}</b><span>${role}</span></div>`;
+ const sigBlock=`<div class="sig">${sigCell(r.signed?.img,r.signed?.name,'For Manora Logistics')}${sigCell(r.signed?.wimg,r.signed?.witness,'Witnessed by (vessel)')}</div>`;
  const head=`<div class="ph"><div class="logo">${MARK()}<span>MANORA<small>LOGISTICS</small></span></div><div class="dt">${esc(RT[r.type].toUpperCase())}<small>${esc(p.ref)} · ${fmtShort(r.day)}</small></div></div><div class="stripe"></div>`;
  const projKV=`<h4>PROJECT</h4><table class="kv"><tr><td>Project</td><td>${esc(p.name)}</td></tr><tr><td>Client</td><td>${esc(p.client)}</td></tr><tr><td>Location</td><td>${esc(p.berth)}, ${esc(p.port)}</td></tr><tr><td>Vessel</td><td>${esc(v.name)} (${esc(v.type)}, IMO ${esc(v.imo)})</td></tr><tr><td>Prepared by</td><td>${esc(userById(r.by).name)}</td></tr></table>`;
  let body='';
  if(r.type==='DAR'){
   body=`${projKV}<h4>SUMMARY</h4><p style="margin:0">${esc(d.summary)}</p>
-  <h4>ACTIVITY LOG</h4><table><tr><th style="width:52px">Time</th><th>Activity</th></tr>${d.logs.map(l=>`<tr><td><b>${hm(l.t)}</b></td><td>${esc(l.text)}</td></tr>`).join('')||'<tr><td colspan=2>No entries.</td></tr>'}</table>
-  <h4>CARGO STATUS</h4><table><tr><th>Piece</th><th>Description</th><th>Weight</th><th>Status</th></tr>${p.cargo.map(c=>`<tr><td>${esc(c.id)}</td><td>${esc(c.desc)}</td><td>${c.wt} t</td><td>${esc(c.status)}</td></tr>`).join('')}</table>
-  <h4>PERSONNEL</h4><table><tr><th>Name</th><th>Role</th><th>In</th><th>Out</th><th>Hrs</th></tr>${d.crew.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.role)}</td><td>${c.in}</td><td>${c.out}</td><td>${c.h.toFixed(1)}</td></tr>`).join('')||'<tr><td colspan=5>No sign-ins.</td></tr>'}</table>`;
+  <h4>ACTIVITY LOG</h4><table class="nw"><tr><th style="width:52px">Time</th><th>Activity</th></tr>${d.logs.map(l=>`<tr><td><b>${hm(l.t)}</b></td><td>${esc(l.text)}</td></tr>`).join('')||'<tr><td colspan=2>No entries.</td></tr>'}</table>
+  <h4>CARGO STATUS</h4><table class="nw"><tr><th>Piece</th><th>Description</th><th>Weight</th><th>Status</th></tr>${p.cargo.map(c=>`<tr><td>${esc(c.id)}</td><td>${esc(c.desc)}</td><td>${c.wt} t</td><td>${esc(c.status)}</td></tr>`).join('')}</table>
+  <h4>PERSONNEL</h4><table><tr><th>Name</th><th>Role</th><th>In</th><th>Out</th><th>Hrs</th></tr>${d.crew.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.role)}</td><td class="n">${c.in}</td><td class="n">${c.out}</td><td>${c.h.toFixed(1)}</td></tr>`).join('')||'<tr><td colspan=5>No sign-ins.</td></tr>'}</table>`;
  }else{
   body=`${projKV}<h4>VESSEL PARTICULARS</h4><table class="kv">${[['Name',v.name],['Type',v.type],['IMO',v.imo],['Flag',v.flag],['Built',v.built],['LOA / Beam',v.loa+' / '+v.beam],['Draft',v.draft],['DWT',v.dwt],['Cargo gear',v.cranes],['Master',v.master]].map(([k,x])=>`<tr><td>${k}</td><td>${esc(x)}</td></tr>`).join('')}</table>
   <h4>SURVEY FINDINGS</h4><table><tr><th>Item</th><th>Condition</th><th>Remarks</th></tr>${(r.survey||SURVEY_ITEMS).map(([a,b,c])=>`<tr><td>${esc(a)}</td><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join('')}</table>`;
@@ -370,7 +371,7 @@ function vInsights(){
  const est=quote();
  const portsL=[...new Set(H.map(h=>h.port))].sort(),cargoL=[...new Set(H.map(h=>h.cargo))].sort();
  return `<h1 style="margin-bottom:4px">Ops insights</h1><p class="mute sm" style="margin:0 0 14px">From ${H.length} completed jobs logged in the field app (sample history).</p>
- <div class="hero" style="padding:16px"><div class="kpis" style="margin:0"><div class="kpi"><b>${H.length}</b><span>Jobs logged</span></div><div class="kpi"><b>${(H.reduce((a,h)=>a+h.tons,0)/1000).toFixed(1)}k t</b><span>Cargo handled</span></div><div class="kpi"><b>${avg(H.map(h=>h.days)).toFixed(1)}d</b><span>Avg. time alongside</span></div></div></div>
+ <div class="hero" style="padding:16px"><div class="kpis" style="margin:0"><div class="kpi"><b>${H.length}</b><span>Jobs logged</span></div><div class="kpi"><b>${(H.reduce((a,h)=>a+h.tons,0)/1000).toFixed(1)}k t</b><span>Cargo handled</span></div><div class="kpi"><b>${avg(H.map(h=>h.days)).toFixed(1)}d</b><span>Avg. alongside</span></div></div></div>
  <div class="grid2">
  <div class="card"><h3>Days alongside by port</h3><p class="xs mute" style="margin:-6px 0 6px">Average per job, ${'longest first'}</p>${bars(ports,'New Orleans')}<p class="sm" style="margin:10px 0 0"><b>New Orleans</b> runs about <b>${(ports.find(x=>x.n==='New Orleans')?.d||0).toFixed(2)} days</b> per discharge.</p></div>
  <div class="card"><h3>Quote helper</h3><p class="xs mute" style="margin:-6px 0 10px">Estimate time alongside from similar past jobs.</p>
@@ -396,9 +397,9 @@ function quote(){
 /* ---------- MY HOURS (field) ---------- */
 function vMe(){
  const me=st.crew.find(c=>c.name===U().name);const ss=me?st.signins.filter(s=>s.cid===me.id):[];
- const rows=ss.map(s=>{const end=s.out?parseLocal(s.out):new Date();return {d:dayOf(s.in),in:hm(s.in),out:s.out?hm(s.out):'on site',h:(end-parseLocal(s.in))/36e5}});
+ const rows=ss.map(s=>{const end=s.out?parseLocal(s.out):new Date();return {d:dayOf(s.in),in:hm(s.in),out:s.out?hm(s.out):'on site',h:Math.max(0,(end-parseLocal(s.in))/36e5)}});
  return `<h1 style="margin-bottom:12px">My hours</h1><div class="hero"><div class="kpis" style="margin:0"><div class="kpi"><b>${rows.reduce((a,r)=>a+r.h,0).toFixed(1)}</b><span>Hours this job</span></div><div class="kpi"><b>${rows.length}</b><span>Shifts</span></div><div class="kpi"><b>${rows.some(r=>r.out==='on site')?'On':'Off'}</b><span>Site status</span></div></div></div>
- <div class="card"><ul class="list">${rows.reverse().map(r=>`<li><span class="t" style="width:90px">${fmtDay(r.d)}</span><div class="body">${r.in} – ${r.out}</div><b>${r.h.toFixed(1)} h</b></li>`).join('')}</ul></div>
+ <div class="card"><ul class="list">${rows.length?'':'<li class="empty">No shifts logged for you yet. Sign in on the Crew tab of a job.</li>'}${rows.reverse().map(r=>`<li><span class="t" style="width:90px">${fmtDay(r.d)}</span><div class="body">${r.in} – ${r.out}</div><b>${r.h.toFixed(1)} h</b></li>`).join('')}</ul></div>
  <div class="card soon"><span class="chip">Coming soon</span><h3>Guided survey mode</h3><p class="sm mute" style="margin:0">Step-by-step survey checklists for newer team members, with the photo and note expected at each step.</p></div>`;
 }
 
@@ -412,9 +413,10 @@ function captureSheet(){
  p=>p.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>ACT[b.dataset.c]()));
 }
 const TEMPL=[['Lift','Lift commenced — {p}'],['Lift','{p} set down on SPMT'],['Lashing','Seafastening removed — {p}'],['Lashing','Lashing completed — {p}'],['Weather','Weather hold — wind {w} m/s, lifting suspended'],['Weather','Weather hold lifted — operations resumed'],['Survey','Pre-lift check {p} — no damage observed'],['Crew','Toolbox talk held'],['Vessel','Vessel all fast'],['General','']];
+const TLBL=['Lift started','Set down','Seafastening off','Lashing done','Weather hold','Hold lifted','Pre-lift check','Toolbox talk','All fast','Free text'];
 function logEntrySheet(){
  sheet(sheetHead('Log entry')+`${projSelect()}<div class="f2"><label class="f">Time<input type="time" id="le-t" value="${nowHM()}"></label><label class="f">Piece<select id="le-pc"></select></label></div>
- <div class="xs mute" style="font-weight:600;margin-bottom:6px">Quick entries</div><div class="seg" style="flex-wrap:wrap;margin:0 0 12px;padding:0">${TEMPL.map((t,i)=>`<button data-t="${i}" style="background:#fff">${esc(t[1].replace(' — {p}','').replace('{p} ','Piece ').replace(' {p}','').replace(' — wind {w} m/s, lifting suspended','')||'Free text')}</button>`).join('')}</div>
+ <div class="xs mute" style="font-weight:600;margin-bottom:6px">Quick entries</div><div class="seg" style="flex-wrap:wrap;margin:0 0 12px;padding:0">${TEMPL.map((t,i)=>`<button data-t="${i}" style="background:#fff">${esc(TLBL[i])}</button>`).join('')}</div>
  <label class="f">Category<select id="le-k">${Object.keys(KIND_IC).filter(k=>k!=='Photo').map(k=>`<option>${k}</option>`).join('')}</select></label>
  <label class="f">Entry<textarea id="le-x" placeholder="e.g. Lifted piece 3, landed on SPMT"></textarea></label>
  <button class="btn or block" id="le-save">${ic('check')} Save entry</button>`,
@@ -518,7 +520,7 @@ function showClean(pane,entries,src){
 function scanSheet(){
  sheet(sheetHead('Scan handwritten notes','Photograph a notebook page and turn it into log entries')+`${projSelect()}
  <div class="card"><div class="notebook" id="nb">${S0.NOTEBOOK.lines.map(l=>esc(l)).join('<br>')}</div><p class="xs mute" style="margin:8px 0 0">Sample notebook page</p></div>
- <div class="btns"><button class="btn or" id="sc-sample">${ic('scan')} Read sample page</button><label class="btn line">${ic('camera')} Photograph my page<input type="file" accept="image/*" capture="environment" class="sr" id="sc-own"></label></div>
+ <div class="btns stack"><button class="btn or" id="sc-sample">${ic('scan')} Read sample page</button><label class="btn line">${ic('camera')} Photograph my page<input type="file" accept="image/*" capture="environment" class="sr" id="sc-own"></label></div>
  <div id="sc-prog" hidden style="margin-top:14px"><div class="sm" id="sc-lbl" style="margin-bottom:6px">Reading handwriting…</div><div class="progress"><i></i></div></div>
  <div id="clean" style="margin-top:14px"></div>`,
  pane=>{
@@ -566,7 +568,9 @@ function sigPad(c){
  const x=c.getContext('2d');let dr=false,used=false;const fit=()=>{const r=c.getBoundingClientRect();c.width=r.width*2;c.height=r.height*2;x.scale(2,2);x.lineWidth=2.4;x.lineCap='round';x.lineJoin='round';x.strokeStyle='#0b2a4a'};fit();
  const pos=e=>{const r=c.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
  c.onpointerdown=e=>{dr=true;used=true;c.setPointerCapture(e.pointerId);x.beginPath();x.moveTo(...pos(e))};c.onpointermove=e=>{if(!dr)return;x.lineTo(...pos(e));x.stroke()};c.onpointerup=()=>dr=false;
- return {used:()=>used,clear:()=>{x.clearRect(0,0,c.width,c.height);used=false},data:()=>c.toDataURL('image/png')};
+ const data=()=>{const d=x.getImageData(0,0,c.width,c.height).data;let x0=c.width,y0=c.height,x1=0,y1=0;for(let yy=0;yy<c.height;yy++)for(let xx=0;xx<c.width;xx++)if(d[(yy*c.width+xx)*4+3]>8){if(xx<x0)x0=xx;if(xx>x1)x1=xx;if(yy<y0)y0=yy;if(yy>y1)y1=yy}
+  if(x1<=x0)return c.toDataURL('image/png');const p=12;x0=Math.max(0,x0-p);y0=Math.max(0,y0-p);x1=Math.min(c.width,x1+p);y1=Math.min(c.height,y1+p);const o=document.createElement('canvas');o.width=x1-x0;o.height=y1-y0;o.getContext('2d').drawImage(c,x0,y0,o.width,o.height,0,0,o.width,o.height);return o.toDataURL('image/png')};
+ return {used:()=>used,clear:()=>{x.clearRect(0,0,c.width,c.height);used=false},data};
 }
 function signSheet(id){
  const r=st.reports.find(x=>x.id===id);const v=vessel(proj(r.pid).vessel);
@@ -586,7 +590,7 @@ Please find attached the ${RT[r.type]} for ${p.name} (${p.ref}), ${fmtLong(r.day
 Kind regards,
 ${U().name}
 ${esc(S0.USERS[st.role].office.split(' · ')[0])}</textarea></label>
- <div class="card row">${ic('doc')}<div style="flex:1"><b>${esc(p.ref)}_${r.type}_${r.day}.pdf</b><div class="xs mute">Branded PDF with ${reportData(r).photos.length} photos</div></div></div>
+ <div class="card row"><span style="width:28px;height:28px;color:var(--orange);flex:none">${ic('doc')}</span><div style="flex:1"><b style="overflow-wrap:anywhere">${esc(p.ref)}_${r.type}_${r.day}.pdf</b><div class="xs mute">Branded PDF with ${reportData(r).photos.length} photos</div></div></div>
  <label class="check"><input type="checkbox" id="sd-db" checked><span class="lbl sm">File a copy in Dropbox · ${esc(p.dropbox)}/Reports</span></label>
  <button class="btn or block" id="sd-go" style="margin-top:10px">${ic('send')} Send</button>
  <button class="btn line block" id="sd-share" style="margin-top:8px">${ic('share')} Share PDF from my phone instead</button>`,
@@ -626,7 +630,7 @@ async function buildPDF(r){
  }
  if(d.photos.length){H('PHOTOS');const cw=(W-2*M-8)/3,ch=cw*.75;let i=0;for(const ph of d.photos){const j=await photoJPEG(ph);if(i%3===0)need(ch+9);const x=M+(i%3)*(cw+4);if(j){const r_=j.h/j.w;let dw=cw,dh=cw*r_;if(dh>ch){dh=ch;dw=ch/r_}doc.addImage(j.d,'JPEG',x,y,dw,dh)}doc.setFontSize(7);doc.setTextColor(...GREY);doc.text(doc.splitTextToSize(clean(hm(ph.t)+'  '+ph.cap),cw)[0],x,y+ch+3.5);i++;if(i%3===0)y+=ch+8}if(i%3)y+=ch+8}
  H('REMARKS');doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(30);const rl=doc.splitTextToSize(clean(r.remarks||'No further remarks.'),W-2*M);need(rl.length*4.5);doc.text(rl,M,y);y+=rl.length*4.5+4;
- H('SIGN-OFF');need(32);const sw=(W-2*M-10)/2;[[r.signed?.img,r.signed?.name,'For Manora Logistics'],[r.signed?.wimg,r.signed?.witness,'Witnessed by (vessel)']].forEach(([img,n,l],k)=>{const x=M+k*(sw+10);if(img)doc.addImage(img,'PNG',x,y,50,16);doc.setDrawColor(150);doc.line(x,y+19,x+sw,y+19);doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(30);doc.text(clean(n||''),x,y+23.5);doc.setFont('helvetica','normal');doc.setTextColor(...GREY);doc.text(l,x,y+27.5)});
+ H('SIGN-OFF');need(32);const sw=(W-2*M-10)/2;[[r.signed?.img,r.signed?.name,'For Manora Logistics'],[r.signed?.wimg,r.signed?.witness,'Witnessed by (vessel)']].forEach(([img,n,l],k)=>{const x=M+k*(sw+10);if(img){const pr=doc.getImageProperties(img);const s=Math.min(sw/pr.width,15/pr.height);const w=pr.width*s,h=pr.height*s;doc.addImage(img,'PNG',x,y+17.5-h,w,h)}doc.setDrawColor(150);doc.line(x,y+19,x+sw,y+19);doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(30);doc.text(clean(n||''),x,y+23.5);doc.setFont('helvetica','normal');doc.setTextColor(...GREY);doc.text(l,x,y+27.5)});
  footer();
  return doc;
 }
@@ -645,7 +649,7 @@ async function saveBlob(blob,name,type,preferShare){
 function sheetFrom(rows,widths){const ws=XLSX.utils.json_to_sheet(rows);if(widths)ws['!cols']=widths.map(w=>({wch:w}));return ws}
 function writeBook(wb,name){const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});saveBlob(new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),name,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}
 function logRows(pid,day){return st.logs.filter(l=>l.pid===pid&&(!day||dayOf(l.t)===day)).sort((a,b)=>a.t.localeCompare(b.t)).map(l=>({Date:dayOf(l.t),Time:hm(l.t),Category:l.kind,Piece:l.piece||'',Entry:l.text,'Logged by':userById(l.by).name,Source:l.src||'Typed'}))}
-function crewRows(pid,day){return st.signins.filter(s=>crewById(s.cid)?.pid===pid&&(!day||dayOf(s.in)===day)).sort((a,b)=>a.in.localeCompare(b.in)).map(s=>{const c=crewById(s.cid);const end=s.out?parseLocal(s.out):new Date();return {Date:dayOf(s.in),Name:c.name,Role:c.role,Company:c.company,'Signed in':hm(s.in),'Signed out':s.out?hm(s.out):'On site','Hours':+((end-parseLocal(s.in))/36e5).toFixed(2),'Safety acknowledged':s.ack?'Yes':'No'}})}
+function crewRows(pid,day){return st.signins.filter(s=>crewById(s.cid)?.pid===pid&&(!day||dayOf(s.in)===day)).sort((a,b)=>a.in.localeCompare(b.in)).map(s=>{const c=crewById(s.cid);const end=s.out?parseLocal(s.out):new Date();return {Date:dayOf(s.in),Name:c.name,Role:c.role,Company:c.company,'Signed in':hm(s.in),'Signed out':s.out?hm(s.out):'On site','Hours':+Math.max(0,(end-parseLocal(s.in))/36e5).toFixed(2),'Safety acknowledged':s.ack?'Yes':'No'}})}
 function cargoRows(p){return p.cargo.map(c=>({Piece:c.id,Description:c.desc,Dimensions:c.dims,'Weight (t)':c.wt,Status:c.status}))}
 function xlsProject(pid){const p=proj(pid);const wb=XLSX.utils.book_new();
  XLSX.utils.book_append_sheet(wb,sheetFrom([{Field:'Project',Value:p.name},{Field:'Reference',Value:p.ref},{Field:'Client',Value:p.client},{Field:'Port',Value:p.port},{Field:'Berth',Value:p.berth},{Field:'Vessel',Value:vessel(p.vessel).name},{Field:'Start',Value:p.start},{Field:'End',Value:p.end},{Field:'Exported',Value:today()+' '+nowHM()}],[14,50]),'Project');
