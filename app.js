@@ -49,10 +49,11 @@ const P={
  install:'<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 7v7M9 11l3 3 3-3"/>'
 };
 const ic=(n,cls='')=>`<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
+const MARK=(fill='#fff')=>'<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 0 47 46.5"><path fill="'+fill+'" d="M159.64,151.88a22.78,22.78,0,0,1-30.57-7.19c6.44-9.41,15.25-21.61,17.74-21.72,3.83-.18-3.43,12.31,1.6,14.58,4.72,2.13,5.15-4.44,10.84-4.09,4.82,0.3,2.62,10.83.39,18.42m-34.19-21.71A22.77,22.77,0,1,1,166,146.35a42.65,42.65,0,0,0,2.15-13.25c0.16-12.43-3.63-9.25-10-10-5.06-.57,6.22-11.2-4.62-10.59-9.16.51-21.77,11.5-28.11,17.61" transform="translate(-103.67 -109.43)"/></svg>';
 const dbx='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#0061fe" d="M6 2l6 3.8L6 9.6 0 5.8zM18 2l6 3.8-6 3.8-6-3.8zM0 13.4l6-3.8 6 3.8-6 3.8zM18 9.6l6 3.8-6 3.8-6-3.8zM6 18.4l6-3.8 6 3.8-6 3.8z"/></svg>';
 
 /* ---------- state ---------- */
-const KEY='manora-fieldops-v1';
+const KEY='manora-fieldops-v2';
 const seed=()=>({v:1,seededOn:today(),role:'director',active:'p1',
   projects:structuredClone(S0.PROJECTS),vessels:structuredClone(S0.VESSELS),logs:structuredClone(S0.LOGS),crew:structuredClone(S0.CREW),
   signins:structuredClone(S0.SIGNINS),objectives:structuredClone(S0.OBJECTIVES),photos:structuredClone(S0.PHOTOS),reports:structuredClone(S0.REPORTS),
@@ -80,7 +81,7 @@ const putImg=async(id,data)=>{const db=await idb;if(!db)return;return new Promis
 const getImg=async id=>{const db=await idb;if(!db)return null;return new Promise(r=>{const q=db.transaction('p').objectStore('p').get(id);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})};
 const imgCache={};
 const svgURL=svg=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
-function photoSrc(ph){if(ph.scene)return svgURL(SC[ph.scene](ph.stamp||fmtShort(dayOf(ph.t))+' '+hm(ph.t)));return imgCache[ph.id]||''}
+function photoSrc(ph){if(ph.src)return ph.src;if(ph.scene)return svgURL(SC[ph.scene](ph.stamp||fmtShort(dayOf(ph.t))+' '+hm(ph.t)));return imgCache[ph.id]||''}
 async function hydratePhotos(){for(const ph of st.photos)if(!ph.scene&&!imgCache[ph.id]){const d=await getImg(ph.id);if(d)imgCache[ph.id]=d}}
 // raster version for PDFs
 const jpgCache={};
@@ -117,7 +118,7 @@ const agoText=iso=>{const m=Math.round((Date.now()-new Date(iso))/60000);return 
 /* ---------- header & tabs ---------- */
 function renderTop(){
  const u=U();const n=nudges().length;
- $('#top').innerHTML=`<a class="logo" href="#today" aria-label="Manora home">MANORA<i></i><small>FIELD OPS</small></a><span class="sp"></span>
+ $('#top').innerHTML=`<a class="logo" href="#today" aria-label="Manora home">${MARK()}<span>MANORA<small>FIELD OPS</small></span></a><span class="sp"></span>
  <button class="iconbtn" id="bell" aria-label="Reminders">${ic('bell')}${n?'<span class="dot"></span>':''}</button>
  <button class="who" id="who" aria-label="Switch role"><span class="av" style="background:${u.color}">${u.initials}</span><span class="r"><b>${esc(u.name.split(' ')[0])}</b>${esc(S0.ROLE_LABEL[u.role])}</span></button>`;
  $('#who').onclick=roleSheet;$('#bell').onclick=bellSheet;
@@ -200,8 +201,7 @@ function vToday(){
  <h1 style="margin-bottom:14px">${greet}, ${esc(u.name.split(' ')[0])}</h1>
  ${late.length?`<div class="nudge">${ic('alert')}<div style="flex:1"><b>${late.length} objective${late.length>1?'s':''} past due</b><div class="sm">${esc(late[0].o.text)} · due ${late[0].o.due}</div></div><button class="btn ghost" data-act="bell" style="min-height:38px;padding:0 12px">View</button></div>`:''}
  ${pend.length?`<a class="nudge" href="#report-${pend[0].id}" style="text-decoration:none;color:inherit;background:#eef4fb;border-color:#bcd3ea">${ic('doc')}<div style="flex:1"><b>${pend.length} report${pend.length>1?'s':''} waiting on you</b><div class="sm">${esc(RT[pend[0].type])} · ${esc(proj(pend[0].pid).ref)} · ${pend[0].status==='Submitted'?'needs approval':'ready to send'}</div></div>${ic('chev')}</a>`:''}
- <a class="hero" href="#project-p1" style="display:block;text-decoration:none">
-  <svg class="bg" viewBox="0 0 800 600">${SC.vessel('').replace(/<svg[^>]*>|<\/svg>/g,'')}</svg>
+ <a class="hero" href="#project-p1" style="display:block;text-decoration:none;background-image:linear-gradient(180deg,rgba(14,58,102,.55),rgba(14,58,102,.9)),url(photos/p1-lift.jpg)">
   <div class="row sb"><span class="chip dark">● Live job</span><span class="mute xs">${esc(p.ref)}</span></div>
   <h2 style="margin-top:10px;font-size:26px">${esc(p.name)}</h2>
   <div class="mute sm">${esc(v.name)} · ${esc(p.berth)}, ${esc(p.port)}</div>
@@ -329,7 +329,7 @@ function reportData(r){
 function paperHTML(r){
  const d=reportData(r),{p,v}=d;
  const sigBlock=`<div class="sig"><div>${r.signed?.img?`<img src="${r.signed.img}" alt="">`:''}<b style="color:#1a2430">${esc(r.signed?.name||'')}</b><br>For Manora Logistics</div><div>${r.signed?.wimg?`<img src="${r.signed.wimg}" alt="">`:''}<b style="color:#1a2430">${esc(r.signed?.witness||'')}</b><br>Witnessed by (vessel)</div></div>`;
- const head=`<div class="ph"><div class="logo">MANORA<i></i><small>LOGISTICS</small></div><div class="dt">${esc(RT[r.type].toUpperCase())}<small>${esc(p.ref)} · ${fmtShort(r.day)}</small></div></div><div class="stripe"></div>`;
+ const head=`<div class="ph"><div class="logo">${MARK()}<span>MANORA<small>LOGISTICS</small></span></div><div class="dt">${esc(RT[r.type].toUpperCase())}<small>${esc(p.ref)} · ${fmtShort(r.day)}</small></div></div><div class="stripe"></div>`;
  const projKV=`<h4>PROJECT</h4><table class="kv"><tr><td>Project</td><td>${esc(p.name)}</td></tr><tr><td>Client</td><td>${esc(p.client)}</td></tr><tr><td>Location</td><td>${esc(p.berth)}, ${esc(p.port)}</td></tr><tr><td>Vessel</td><td>${esc(v.name)} (${esc(v.type)}, IMO ${esc(v.imo)})</td></tr><tr><td>Prepared by</td><td>${esc(userById(r.by).name)}</td></tr></table>`;
  let body='';
  if(r.type==='DAR'){
@@ -343,7 +343,7 @@ function paperHTML(r){
  }
  body+=`<h4>PHOTOS</h4><div class="pg">${d.photos.map(x=>`<figure><img src="${photoSrc(x)}" alt=""><figcaption>${hm(x.t)} · ${esc(x.cap)}</figcaption></figure>`).join('')}</div>
  <h4>REMARKS</h4><p style="margin:0;white-space:pre-wrap">${esc(r.remarks||'No further remarks.')}</p><h4>SIGN-OFF</h4>${sigBlock}`;
- return `<div class="paper">${head}<div class="pb">${body}</div><div class="pf"><span>Manora Logistics · Antwerp · Charlottesville · Cape Town</span><span>Logistics Made Easy.</span></div></div>`;
+ return `<div class="paper">${head}<div class="pb">${body}</div><div class="pf"><span>${S0.OFFICES.map(o=>esc(o.name+' · '+o.city)).join('  |  ')}</span><span>Logistics Made Easy.</span></div></div>`;
 }
 function vReport(id){
  const r=st.reports.find(x=>x.id===id);if(!r)return '<div class="empty">Report not found.</div>';
@@ -578,14 +578,14 @@ function signSheet(id){
 }
 function sendSheet(id){
  const r=st.reports.find(x=>x.id===id);const p=proj(r.pid);
- sheet(sheetHead('Send to client')+`<label class="f">To<input id="sd-to" type="email" value="${esc(p.clientEmail)}"></label><label class="f">Cc<input id="sd-cc" value="operations@manora.example"></label>
+ sheet(sheetHead('Send to client')+`<label class="f">To<input id="sd-to" type="email" value="${esc(p.clientEmail)}"></label><label class="f">Cc<input id="sd-cc" value="${esc(p.office==='Antwerp'?'info@manora.be':'info@manora.us')}"></label>
  <label class="f">Message<textarea id="sd-m" style="min-height:140px">Dear ${esc(p.clientContact.split(',')[0])},
 
 Please find attached the ${RT[r.type]} for ${p.name} (${p.ref}), ${fmtLong(r.day)}.
 
 Kind regards,
 ${U().name}
-Manora Logistics</textarea></label>
+${esc(S0.USERS[st.role].office.split(' · ')[0])}</textarea></label>
  <div class="card row">${ic('doc')}<div style="flex:1"><b>${esc(p.ref)}_${r.type}_${r.day}.pdf</b><div class="xs mute">Branded PDF with ${reportData(r).photos.length} photos</div></div></div>
  <label class="check"><input type="checkbox" id="sd-db" checked><span class="lbl sm">File a copy in Dropbox · ${esc(p.dropbox)}/Reports</span></label>
  <button class="btn or block" id="sd-go" style="margin-top:10px">${ic('send')} Send</button>
@@ -595,14 +595,16 @@ Manora Logistics</textarea></label>
 }
 
 /* ---------- PDF ---------- */
+let logoData=null;
+async function logoPNG(){if(logoData)return logoData;try{const b=await (await fetch('brand/logo-white.png')).blob();logoData=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)})}catch(e){logoData=null}return logoData}
 async function buildPDF(r){
  const {jsPDF}=window.jspdf;const doc=new jsPDF({unit:'mm',format:'a4'});
  const d=reportData(r),{p,v}=d;const W=210,M=14;let y=0;
- const NAVY=[11,42,74],OR=[242,106,33],GREY=[91,107,125];
+ const NAVY=[14,58,102],OR=[217,211,172],GREY=[91,107,125];const LOGO=await logoPNG();
  const header=()=>{doc.setFillColor(...NAVY);doc.rect(0,0,W,26,'F');doc.setFillColor(...OR);doc.rect(0,26,W,1.6,'F');
-  doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(20);doc.text('MANORA',M,15);doc.setFillColor(...OR);doc.rect(M+37,11.6,8,1.6,'F');doc.setFontSize(7.5);doc.setTextColor(170,193,218);doc.text('LOGISTICS',M,20.5,{charSpace:1.2});
+  if(LOGO)doc.addImage(LOGO,'PNG',M,3,22.7,20);else{doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(20);doc.text('MANORA',M,15)}
   doc.setTextColor(255);doc.setFontSize(13);doc.text(RT[r.type].toUpperCase(),W-M,13,{align:'right'});doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(170,193,218);doc.text(`${p.ref}  ·  ${fmtShort(r.day)}`,W-M,19,{align:'right'});y=36};
- const footer=()=>{const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setDrawColor(220);doc.line(M,284,W-M,284);doc.setFontSize(7.5);doc.setTextColor(...GREY);doc.setFont('helvetica','normal');doc.text('Manora Logistics  ·  Antwerp  ·  Charlottesville  ·  Cape Town',M,289);doc.text(`Page ${i} of ${n}`,W-M,289,{align:'right'})}};
+ const footer=()=>{const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setDrawColor(220);doc.line(M,284,W-M,284);doc.setFontSize(7.5);doc.setTextColor(...GREY);doc.setFont('helvetica','normal');doc.text(S0.OFFICES.map(o=>o.name+', '+o.city).join('   |   '),M,289);doc.text(`Page ${i} of ${n}`,W-M,289,{align:'right'})}};
  const need=h=>{if(y+h>278){doc.addPage();header()}};
  const H=t=>{need(14);doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(...NAVY);doc.text(t,M,y,{charSpace:.6});doc.setDrawColor(...NAVY);doc.setLineWidth(.4);doc.line(M,y+1.6,W-M,y+1.6);y+=7};
  const clean=s=>String(s).replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"').replace(/\u2013/g,'-');

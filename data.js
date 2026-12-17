@@ -6,8 +6,8 @@ const dayKey=(off=0)=>{const d=new Date();d.setDate(d.getDate()+off);return d.ge
 const at=(off,hm)=>dayKey(off)+'T'+hm;
 
 const USERS={
-  director:{id:'u-ben',name:'Ben Goldwasser',initials:'BG',title:'Director',office:'Manora USA · Charlottesville, VA',role:'director',color:'#f26a21'},
-  manager:{id:'u-jens',name:'Jens Verhoeven',initials:'JV',title:'Operations Manager',office:'Manora · Antwerp',role:'manager',color:'#1d5d8f'},
+  director:{id:'u-ben',name:'Ben Goldwasser',initials:'BG',title:'Director',office:'Manora USA LLC · Charlottesville, VA',role:'director',color:'#01708e'},
+  manager:{id:'u-jens',name:'Jens Verhoeven',initials:'JV',title:'Operations Manager',office:'Manora · Antwerp',role:'manager',color:'#1860aa'},
   field:{id:'u-marcus',name:'Marcus Tate',initials:'MT',title:'Loading Supervisor (subcontractor)',office:'Gulf Marine Supervision LLC',role:'field',color:'#2f7d5b'}
 };
 const ROLE_LABEL={director:'Director',manager:'Site Manager',field:'Field Rep / Subcontractor'};
@@ -116,14 +116,22 @@ const OBJECTIVES=[
 
 /* photos: sample "field" pictures drawn as scenes */
 const PHOTOS=[
- {id:'ph1',pid:'p1',t:at(-1,'07:08'),scene:'vessel',cap:'MV Zeeland Pride alongside Berth C'},
- {id:'ph2',pid:'p1',t:at(-1,'08:20'),scene:'lift',cap:'MP-S01 tandem lift, cranes 1 & 2'},
- {id:'ph3',pid:'p1',t:at(-1,'08:55'),scene:'spmt',cap:'MP-S01 landed on SPMT'},
- {id:'ph4',pid:'p1',t:at(-1,'11:25'),scene:'weather',cap:'Weather hold — gusts 15 m/s'},
- {id:'ph5',pid:'p1',t:at(0,'07:20'),scene:'lashing',cap:'MP-S03 seafastening removed'},
- {id:'ph6',pid:'p1',t:at(0,'08:05'),scene:'hold',cap:'MP-S03 in Hold 2, pre-lift check'},
- {id:'ph7',pid:'p2',t:at(-1,'10:10'),scene:'barge',cap:'Schelde 33 at Quay 6'},
- {id:'ph8',pid:'p4',t:at(-14,'09:40'),scene:'plate',cap:'Anvil plate AP-01 on quay'}
+ {id:'ph1',pid:'p1',t:at(-1,'07:10'),src:'photos/p1-hold.jpg',cap:'Hold 2 opened — saddles and seafastening'},
+ {id:'ph2',pid:'p1',t:at(-1,'08:41'),src:'photos/p1-lift.jpg',cap:'MP-S01 lowered onto SPMT'},
+ {id:'ph3',pid:'p1',t:at(-1,'08:58'),src:'photos/p1-quay.jpg',cap:'MP-S01 landed, markings checked'},
+ {id:'ph4',pid:'p1',t:at(-1,'14:35'),src:'photos/p1-inside.jpg',cap:'MP-S02 internal inspection'},
+ {id:'ph5',pid:'p1',t:at(0,'07:12'),src:'photos/p1-lashing.jpg',cap:'MP-S03 chain lashings before removal'},
+ {id:'ph6',pid:'p1',t:at(0,'08:05'),src:'photos/p1-tanktop.jpg',cap:'Hold 2 tank top and grillage'},
+ {id:'ph7',pid:'p2',t:at(-1,'10:10'),src:'photos/p2-barge.jpg',cap:'Previous trip — TPs seafastened, tug alongside'},
+ {id:'ph8',pid:'p2',t:at(-1,'10:12'),src:'photos/p2-antwerp.jpg',cap:'Previous trip — barge passing Antwerp'},
+ {id:'ph9',pid:'p2',t:at(-1,'10:14'),src:'photos/p2-tow.jpg',cap:'Previous trip — under tow to Maasvlakte'},
+ {id:'ph10',pid:'p3',t:at(-9,'08:30'),src:'photos/p3-frame.jpg',cap:'Boat landing frame staged for stuffing'},
+ {id:'ph11',pid:'p3',t:at(-9,'09:15'),src:'photos/p3-stuffing.jpg',cap:'40ft HC stuffed — lashing check'},
+ {id:'ph12',pid:'p3',t:at(-9,'10:05'),src:'photos/p3-jig.jpg',cap:'Frames on stuffing beams'},
+ {id:'ph13',pid:'p3',t:at(-9,'11:40'),src:'photos/p3-bundles.jpg',cap:'Secondary steel bundled and strapped'},
+ {id:'ph14',pid:'p4',t:at(-14,'09:40'),src:'photos/p4-hold.jpg',cap:'Anvil plate AP-01 wrapped in hold'},
+ {id:'ph15',pid:'p4',t:at(-14,'10:20'),src:'photos/p4-lift.jpg',cap:'AP-01 lifted from hold'},
+ {id:'ph16',pid:'p4',t:at(-14,'11:05'),src:'photos/p4-spmt.jpg',cap:'AP-01 on SPMT, ready for quay'}
 ];
 
 const REPORTS=[
@@ -142,6 +150,11 @@ const HISTORY=[
  ['Cape Town','Multipurpose','Mining equipment',12,560,2.1],['Cape Town','Heavy-lift MPP','Process module',2,640,1.9]
 ].map(([port,vtype,cargo,pieces,tons,days],i)=>({id:'h'+i,port,vtype,cargo,pieces,tons,days,ref:'MNR-'+(i<12?'25':'26')+'-'+String(110+i*11).padStart(4,'0')}));
 
+const OFFICES=[
+ {name:'Manora Logistics',city:'Antwerp',addr:'Ellermanstraat 81, 2060 Antwerp, Belgium',tel:'+32 3 205 11 70',email:'info@manora.be'},
+ {name:'Manora USA LLC',city:'Charlottesville',addr:'698 Berkmar Circle, Unit 4, Charlottesville, VA 22901',tel:'+1 804 404 6184',email:'info@manora.us'},
+ {name:'Manora SA (Pty) Ltd',city:'Cape Town',addr:'19 Edison Way, Millennium Business Park, Century City 7441',tel:'+27 21 110 5570',email:'info@manora.co.za'}
+];
 /* scripted transcription of the sample notebook page */
 const NOTEBOOK={
  lines:['17/12 — Berth C NOLA','0815 hook on MP-S03','0849 MP-S03 landed SPMT, no dmg','0930 GR-01 grillage 1st lift (6 bundles)','1015 wind picking up ~12 m/s','1040 GR-01 all ashore, count ok 24/24','master ok to sign SoF @ 1600'],
@@ -151,7 +164,7 @@ const VOICE_SAMPLES=[
  'Ten fifteen wind picking up to about twelve meters per second, keep an eye on it. Ten forty all grillage ashore, count twenty four of twenty four.'
 ];
 
-window.SEED={USERS,ROLE_LABEL,VESSELS,PROJECTS,LOGS,CREW,SIGNINS,OBJECTIVES,PHOTOS,REPORTS,HISTORY,NOTEBOOK,VOICE_SAMPLES,dayKey,at};
+window.SEED={OFFICES,USERS,ROLE_LABEL,VESSELS,PROJECTS,LOGS,CREW,SIGNINS,OBJECTIVES,PHOTOS,REPORTS,HISTORY,NOTEBOOK,VOICE_SAMPLES,dayKey,at};
 
 /* ---------- sample photo scenes (SVG) ---------- */
 function sky(a,b){return `<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient><linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d5f78"/><stop offset="1" stop-color="#22394d"/></linearGradient><linearGradient id="st" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9aa6b2"/><stop offset=".5" stop-color="#d5dbe1"/><stop offset="1" stop-color="#7d8995"/></linearGradient></defs><rect width="800" height="600" fill="url(#s)"/>`}
