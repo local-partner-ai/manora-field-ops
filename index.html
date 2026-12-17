@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Manora Field Ops</title>
+<meta name="claude:search" content="A mobile-first field operations app for a maritime heavy-lift logistics company. Field staff log lifts, photos, voice and handwritten notes and crew sign-ins, then build branded daily activity and vessel survey reports with sign-off, PDF and Excel export. Navy and orange app styling with role switching and an ops insights page.">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0b2a4a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Manora">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/favicon-32.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="splash"><div class="mk">MANORA</div><div class="sub">Logistics Made Easy</div></div>
+<header id="top"></header>
+<main id="view"></main>
+<nav id="tabs"></nav>
+<div id="sheet" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="vendor/jspdf.umd.min.js" defer></script>
+<script src="vendor/xlsx.mini.min.js" defer></script>
+<script src="data.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>

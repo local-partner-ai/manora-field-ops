@@ -1,0 +1,175 @@
+/* Seed data for the Manora Field Ops preview. All jobs, people (other than Ben),
+   vessels and figures are realistic samples modelled on the kind of work shown on manora.be. */
+(function(){
+const pad=n=>String(n).padStart(2,'0');
+const dayKey=(off=0)=>{const d=new Date();d.setDate(d.getDate()+off);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const at=(off,hm)=>dayKey(off)+'T'+hm;
+
+const USERS={
+  director:{id:'u-ben',name:'Ben Goldwasser',initials:'BG',title:'Director',office:'Manora USA · Charlottesville, VA',role:'director',color:'#f26a21'},
+  manager:{id:'u-jens',name:'Jens Verhoeven',initials:'JV',title:'Operations Manager',office:'Manora · Antwerp',role:'manager',color:'#1d5d8f'},
+  field:{id:'u-marcus',name:'Marcus Tate',initials:'MT',title:'Loading Supervisor (subcontractor)',office:'Gulf Marine Supervision LLC',role:'field',color:'#2f7d5b'}
+};
+const ROLE_LABEL={director:'Director',manager:'Site Manager',field:'Field Rep / Subcontractor'};
+
+const VESSELS=[
+ {id:'v1',name:'MV Zeeland Pride',type:'Heavy-lift MPP',imo:'9512347',flag:'Netherlands',built:2011,loa:'142.7 m',beam:'22.9 m',draft:'8.6 m',dwt:'12,750 t',gt:'9,611',cranes:'2 × 350 t (700 t combined)',holds:'2 holds / box-shaped',deck:'Strengthened, 20 t/m²',master:'Capt. R. de Vries',operator:'Sample operator'},
+ {id:'v2',name:'Schelde 33',type:'Deck pontoon',imo:'—',flag:'Belgium',built:2015,loa:'91.4 m',beam:'27.4 m',draft:'4.5 m',dwt:'8,400 t',gt:'4,050',cranes:'None (SPMT roll-on)',holds:'Open deck',deck:'25 t/m², ballastable',master:'Tow master J. Martens',operator:'Sample operator'},
+ {id:'v3',name:'Fairwind 18',type:'Shoalbuster tug',imo:'9634210',flag:'Netherlands',built:2013,loa:'30.0 m',beam:'10.4 m',draft:'3.6 m',dwt:'—',gt:'366',cranes:'Bollard pull 48 t',holds:'—',deck:'Aft deck 60 m²',master:'Capt. P. Smit',operator:'Sample operator'},
+ {id:'v4',name:'MV Baltic Carrier',type:'Multipurpose / container',imo:'9461882',flag:'Antigua & Barbuda',built:2009,loa:'168.0 m',beam:'25.2 m',draft:'9.7 m',dwt:'17,300 t',gt:'12,780',cranes:'3 × 60 t',holds:'4 holds',deck:'1,060 TEU',master:'Capt. A. Novak',operator:'Sample operator'}
+];
+
+const PROJECTS=[
+ {id:'p1',ref:'MNR-26-0412',name:'Monopile sections — discharge',client:'Gulf Wind Partners',clientContact:'Dana Whitfield, Logistics Lead',clientEmail:'logistics@gulfwind.example',
+  port:'Port of New Orleans',berth:'Nashville Ave Wharf, Berth C',from:'Rostock, DE',to:'New Orleans, LA',vessel:'v1',status:'Discharging',type:'Heavy lift',
+  start:dayKey(-1),end:dayKey(1),progress:55,lead:'u-marcus',office:'USA',
+  dropbox:'/Manora Projects/2026/MNR-26-0412 Monopiles NOLA',
+  cargo:[
+   {id:'MP-S01',desc:'Monopile section (bottom)',dims:'27.0 × Ø8.1 m',wt:322,status:'Discharged'},
+   {id:'MP-S02',desc:'Monopile section (middle)',dims:'24.5 × Ø8.1 m',wt:304,status:'Discharged'},
+   {id:'MP-S03',desc:'Monopile section (top)',dims:'20.0 × Ø8.1 m',wt:292,status:'On board'},
+   {id:'GR-01',desc:'Grillage & seafastening set',dims:'Various',wt:46,status:'On board'}
+  ]},
+ {id:'p2',ref:'MNR-26-0387',name:'Transition pieces — barge shuttle',client:'Offshore Wind Fabricators BV',clientContact:'Logistics desk',clientEmail:'ops@owf.example',
+  port:'Vlissingen (Flushing)',berth:'Quay 6, Sloehaven',from:'Vlissingen, NL',to:'Maasvlakte, Rotterdam',vessel:'v2',status:'Loading planned',type:'Barge transport',
+  start:dayKey(1),end:dayKey(3),progress:25,lead:'u-jens',office:'Antwerp',
+  dropbox:'/Manora Projects/2026/MNR-26-0387 TP shuttle',
+  cargo:[
+   {id:'TP-13',desc:'Transition piece, vertical stow',dims:'Ø7.5 × 25.5 m',wt:550,status:'Ready on quay'},
+   {id:'TP-14',desc:'Transition piece, vertical stow',dims:'Ø7.5 × 25.5 m',wt:550,status:'Ready on quay'},
+   {id:'TP-15',desc:'Transition piece, vertical stow',dims:'Ø7.5 × 25.5 m',wt:550,status:'Ready on quay'},
+   {id:'TP-16',desc:'Transition piece, vertical stow',dims:'Ø7.5 × 25.5 m',wt:550,status:'In fabrication'}
+  ]},
+ {id:'p3',ref:'MNR-26-0365',name:'Secondary steel — just-in-time',client:'Atlantic Foundations Inc.',clientContact:'Supply chain team',clientEmail:'scm@atlanticfdn.example',
+  port:'ProvPort, Providence RI',berth:'Berth 5',from:'Bremerhaven, DE',to:'Providence, RI',vessel:'v4',status:'In transit',type:'Containerized',
+  start:dayKey(-9),end:dayKey(4),progress:70,lead:'u-ben',office:'USA',
+  dropbox:'/Manora Projects/2026/MNR-26-0365 JIT steel',
+  cargo:[
+   {id:'CNT-1',desc:'40ft HC — boat landings',dims:'40ft HC',wt:18.4,status:'At sea'},
+   {id:'CNT-2',desc:'40ft HC — anode cages',dims:'40ft HC',wt:16.9,status:'At sea'},
+   {id:'CNT-3',desc:'40ft HC — ladders & platforms',dims:'40ft HC',wt:21.2,status:'At sea'},
+   {id:'CNT-4',desc:'40ft flat rack — davit cranes',dims:'40ft FR',wt:24.0,status:'At sea'},
+   {id:'CNT-5',desc:'40ft HC — bolts & small steel',dims:'40ft HC',wt:26.5,status:'At sea'},
+   {id:'CNT-6',desc:'40ft HC — cable hang-offs',dims:'40ft HC',wt:15.7,status:'At sea'}
+  ]},
+ {id:'p4',ref:'MNR-26-0350',name:'Anvil plate — pre-shipment survey',client:'Hydraulic Hammer Systems',clientContact:'Project engineer',clientEmail:'pe@hhs.example',
+  port:'Port of Antwerp-Bruges',berth:'Quay 1333',from:'Antwerp, BE',to:'Houston, TX',vessel:'v4',status:'Completed',type:'Survey',
+  start:dayKey(-14),end:dayKey(-13),progress:100,lead:'u-jens',office:'Antwerp',
+  dropbox:'/Manora Projects/2026/MNR-26-0350 Anvil survey',
+  cargo:[{id:'AP-01',desc:'Anvil plate',dims:'Ø6.5 × 1.1 m',wt:215,status:'Shipped'}]}
+];
+
+/* today's field log for the live job (p1) and others */
+const LOGS=[
+ // yesterday p1
+ {id:'l1',pid:'p1',t:at(-1,'06:30'),kind:'Crew',text:'Toolbox talk held — lifting plan rev. C reviewed, 11 attendees',by:'u-marcus'},
+ {id:'l2',pid:'p1',t:at(-1,'07:05'),kind:'Vessel',text:'MV Zeeland Pride all fast, Berth C, port side to',by:'u-marcus'},
+ {id:'l3',pid:'p1',t:at(-1,'07:40'),kind:'Vessel',text:'Hatch covers opened, Hold 2',by:'u-marcus'},
+ {id:'l4',pid:'p1',t:at(-1,'08:12'),kind:'Lift',text:'Lift commenced — MP-S01 (322 t), tandem lift cranes 1 & 2',by:'u-marcus',piece:'MP-S01'},
+ {id:'l5',pid:'p1',t:at(-1,'08:51'),kind:'Lift',text:'MP-S01 set down on SPMT, quay side',by:'u-marcus',piece:'MP-S01'},
+ {id:'l6',pid:'p1',t:at(-1,'11:20'),kind:'Weather',text:'Weather hold — gusts 15 m/s, lifting suspended',by:'u-marcus'},
+ {id:'l7',pid:'p1',t:at(-1,'13:05'),kind:'Weather',text:'Weather hold lifted — wind 9 m/s, operations resumed',by:'u-marcus'},
+ {id:'l8',pid:'p1',t:at(-1,'13:40'),kind:'Lift',text:'Lift commenced — MP-S02 (304 t)',by:'u-marcus',piece:'MP-S02'},
+ {id:'l9',pid:'p1',t:at(-1,'14:22'),kind:'Lift',text:'MP-S02 set down on SPMT, quay side',by:'u-marcus',piece:'MP-S02'},
+ {id:'l10',pid:'p1',t:at(-1,'16:30'),kind:'General',text:'MP-S01 and MP-S02 transferred to laydown area L3',by:'u-marcus'},
+ // today p1
+ {id:'l11',pid:'p1',t:at(0,'06:30'),kind:'Crew',text:'Toolbox talk held — 9 attendees, exclusion zone briefed',by:'u-marcus'},
+ {id:'l12',pid:'p1',t:at(0,'07:15'),kind:'Lashing',text:'Seafastening removed — MP-S03 (cut & cleared by welders)',by:'u-marcus',piece:'MP-S03'},
+ {id:'l13',pid:'p1',t:at(0,'08:02'),kind:'Survey',text:'Pre-lift check MP-S03 — no damage observed, slings certified',by:'u-marcus',piece:'MP-S03'},
+ // p2
+ {id:'l20',pid:'p2',t:at(-1,'10:00'),kind:'Survey',text:'Site visit Quay 6 — SPMT route walked, ground bearing confirmed 25 t/m²',by:'u-jens'},
+ {id:'l21',pid:'p2',t:at(-1,'11:30'),kind:'General',text:'Barge Schelde 33 ballast plan received from tow master',by:'u-jens'},
+ // p3
+ {id:'l30',pid:'p3',t:at(-9,'09:00'),kind:'General',text:'6 × 40ft loaded at Bremerhaven — MV Baltic Carrier',by:'u-ben'},
+ {id:'l31',pid:'p3',t:at(-2,'15:00'),kind:'General',text:'ETA ProvPort confirmed by carrier, trucking booked with Virginia team',by:'u-ben'},
+ // p4
+ {id:'l40',pid:'p4',t:at(-14,'09:30'),kind:'Survey',text:'Anvil plate inspected on quay — dimensions and weight verified against packing list',by:'u-jens',piece:'AP-01'},
+ {id:'l41',pid:'p4',t:at(-14,'10:45'),kind:'Lashing',text:'Grillage and lashing points checked, 8 × 25 t chain lashings',by:'u-jens',piece:'AP-01'}
+];
+
+const CREW=[
+ {id:'c1',pid:'p1',name:'Marcus Tate',role:'Loading Supervisor',company:'Gulf Marine Supervision'},
+ {id:'c2',pid:'p1',name:'Luis Ortega',role:'Stevedore Foreman',company:'Crescent Stevedoring'},
+ {id:'c3',pid:'p1',name:'Tyrone Batiste',role:'Rigger',company:'Crescent Stevedoring'},
+ {id:'c4',pid:'p1',name:'Kyle Fontenot',role:'Rigger',company:'Crescent Stevedoring'},
+ {id:'c5',pid:'p1',name:'Andre Guidry',role:'SPMT Operator',company:'Delta Heavy Haul'},
+ {id:'c6',pid:'p1',name:'Ramon Vega',role:'Welder (seafastening)',company:'Bayou Marine Services'},
+ {id:'c7',pid:'p1',name:'Grace Thibodeaux',role:'Cargo Surveyor',company:'Independent'},
+ {id:'c8',pid:'p2',name:'Jens Verhoeven',role:'Operations Manager',company:'Manora'},
+ {id:'c9',pid:'p2',name:'Bart Claes',role:'Lashing Foreman',company:'Scheldt Lashing NV'}
+];
+// sign-ins: [crewId, dayOffset, in, out|null]
+const SIGNINS=[
+ ['c1',-1,'06:15','17:30'],['c2',-1,'06:20','17:10'],['c3',-1,'06:25','17:05'],['c4',-1,'06:25','17:05'],['c5',-1,'07:30','16:45'],['c7',-1,'07:50','15:20'],
+ ['c1',0,'06:10',null],['c2',0,'06:18',null],['c3',0,'06:22',null],['c6',0,'06:40',null],['c7',0,'07:45',null]
+].map(([cid,off,a,b],i)=>({id:'s'+i,cid,in:at(off,a),out:b?at(off,b):null,ack:true}));
+
+const OBJECTIVES=[
+ {id:'o1',pid:'p1',day:dayKey(0),text:'Confirm crane certificates on file for cranes 1 & 2',due:'07:00',done:true},
+ {id:'o2',pid:'p1',day:dayKey(0),text:'Discharge MP-S03 and land on SPMT',due:'11:00',done:false},
+ {id:'o3',pid:'p1',day:dayKey(0),text:'Grillage set GR-01 lifted ashore and counted',due:'14:00',done:false},
+ {id:'o4',pid:'p1',day:dayKey(0),text:'Get vessel master to sign Statement of Facts',due:'16:00',done:false},
+ {id:'o5',pid:'p1',day:dayKey(0),text:'Send Daily Activity Report to client',due:'19:00',done:false},
+ {id:'o6',pid:'p2',day:dayKey(0),text:'Confirm SPMT mobilisation for loading day',due:'12:00',done:false},
+ {id:'o7',pid:'p2',day:dayKey(0),text:'Review barge stability calculation',due:'15:00',done:false}
+];
+
+/* photos: sample "field" pictures drawn as scenes */
+const PHOTOS=[
+ {id:'ph1',pid:'p1',t:at(-1,'07:08'),scene:'vessel',cap:'MV Zeeland Pride alongside Berth C'},
+ {id:'ph2',pid:'p1',t:at(-1,'08:20'),scene:'lift',cap:'MP-S01 tandem lift, cranes 1 & 2'},
+ {id:'ph3',pid:'p1',t:at(-1,'08:55'),scene:'spmt',cap:'MP-S01 landed on SPMT'},
+ {id:'ph4',pid:'p1',t:at(-1,'11:25'),scene:'weather',cap:'Weather hold — gusts 15 m/s'},
+ {id:'ph5',pid:'p1',t:at(0,'07:20'),scene:'lashing',cap:'MP-S03 seafastening removed'},
+ {id:'ph6',pid:'p1',t:at(0,'08:05'),scene:'hold',cap:'MP-S03 in Hold 2, pre-lift check'},
+ {id:'ph7',pid:'p2',t:at(-1,'10:10'),scene:'barge',cap:'Schelde 33 at Quay 6'},
+ {id:'ph8',pid:'p4',t:at(-14,'09:40'),scene:'plate',cap:'Anvil plate AP-01 on quay'}
+];
+
+const REPORTS=[
+ {id:'r1',pid:'p4',type:'VSR',day:dayKey(-14),status:'Sent',by:'u-jens',sentAt:at(-13,'08:10'),sentTo:'pe@hhs.example',signed:{name:'Jens Verhoeven',witness:'Capt. A. Novak (Master)',img:null}},
+ {id:'r2',pid:'p1',type:'DAR',day:dayKey(-1),status:'Sent',by:'u-marcus',sentAt:at(-1,'21:40'),sentTo:'logistics@gulfwind.example',signed:{name:'Marcus Tate',witness:'Capt. R. de Vries (Master)',img:null}}
+];
+
+/* history of finished jobs, used by the ops insights and quote helper */
+const HISTORY=[
+ ['New Orleans','Heavy-lift MPP','Monopile / pile',3,918,1.4],['New Orleans','Heavy-lift MPP','Transformer',1,210,0.8],['New Orleans','Multipurpose','Breakbulk steel',42,1260,1.2],['New Orleans','Heavy-lift MPP','Monopile / pile',4,1180,1.6],['New Orleans','Multipurpose','Project crates',18,340,1.1],['New Orleans','Heavy-lift MPP','Crane components',6,480,1.3],
+ ['Houston','Heavy-lift MPP','Transformer',2,420,1.1],['Houston','Multipurpose','Breakbulk steel',55,1640,1.7],['Houston','Heavy-lift MPP','Process module',3,960,2.2],['Houston','Multipurpose','Project crates',24,410,1.4],
+ ['Antwerp','Deck pontoon','Topside / jacket',1,2100,2.5],['Antwerp','Heavy-lift MPP','Anvil plate',1,215,0.6],['Antwerp','Multipurpose','Breakbulk steel',38,1120,1.3],['Antwerp','Deck pontoon','Concrete segments',88,2640,3.1],
+ ['Vlissingen','Deck pontoon','Transition piece',4,2200,1.9],['Vlissingen','Deck pontoon','Transition piece',4,2200,1.7],['Vlissingen','Deck pontoon','Monopile / pile',4,716,1.5],['Vlissingen','Heavy-lift MPP','Transition piece',5,2125,2.6],
+ ['Rostock','Heavy-lift MPP','Monopile / pile',3,918,1.8],['Rostock','Heavy-lift MPP','Cradle / sea fastening',2,1300,2.4],
+ ['Providence','Multipurpose','Containerized steel',6,124,0.7],['Providence','Multipurpose','Containerized steel',6,131,0.6],['Providence','Multipurpose','Containerized steel',6,118,0.7],
+ ['Cape Town','Multipurpose','Mining equipment',12,560,2.1],['Cape Town','Heavy-lift MPP','Process module',2,640,1.9]
+].map(([port,vtype,cargo,pieces,tons,days],i)=>({id:'h'+i,port,vtype,cargo,pieces,tons,days,ref:'MNR-'+(i<12?'25':'26')+'-'+String(110+i*11).padStart(4,'0')}));
+
+/* scripted transcription of the sample notebook page */
+const NOTEBOOK={
+ lines:['17/12 — Berth C NOLA','0815 hook on MP-S03','0849 MP-S03 landed SPMT, no dmg','0930 GR-01 grillage 1st lift (6 bundles)','1015 wind picking up ~12 m/s','1040 GR-01 all ashore, count ok 24/24','master ok to sign SoF @ 1600'],
+};
+const VOICE_SAMPLES=[
+ 'At eight fifteen we hooked on M P S zero three. Eight forty nine landed on the SPMT, no damage. Nine thirty first lift of the grillage, six bundles.',
+ 'Ten fifteen wind picking up to about twelve meters per second, keep an eye on it. Ten forty all grillage ashore, count twenty four of twenty four.'
+];
+
+window.SEED={USERS,ROLE_LABEL,VESSELS,PROJECTS,LOGS,CREW,SIGNINS,OBJECTIVES,PHOTOS,REPORTS,HISTORY,NOTEBOOK,VOICE_SAMPLES,dayKey,at};
+
+/* ---------- sample photo scenes (SVG) ---------- */
+function sky(a,b){return `<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient><linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d5f78"/><stop offset="1" stop-color="#22394d"/></linearGradient><linearGradient id="st" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9aa6b2"/><stop offset=".5" stop-color="#d5dbe1"/><stop offset="1" stop-color="#7d8995"/></linearGradient></defs><rect width="800" height="600" fill="url(#s)"/>`}
+const hull=(x,y,w,c='#2b3e55')=>`<path d="M${x} ${y} h${w} l-30 70 h${-w+60} z" fill="${c}"/><rect x="${x}" y="${y-6}" width="${w}" height="8" fill="#b5302a"/><rect x="${x+w-150}" y="${y-110}" width="110" height="104" fill="#eef1f4"/><g fill="#5d7894">${[0,1,2].map(r=>[0,1,2,3].map(k=>`<rect x="${x+w-140+k*25}" y="${y-100+r*28}" width="16" height="12"/>`).join('')).join('')}</g><text x="${x+40}" y="${y+40}" fill="#e9eef3" font-family="Arial" font-weight="700" font-size="22">ZEELAND PRIDE</text>`;
+const crane=(x,y,ang,len=260)=>{const r=ang*Math.PI/180,ex=x+Math.cos(r)*len,ey=y-Math.sin(r)*len;return `<rect x="${x-14}" y="${y}" width="28" height="70" fill="#e1a21b"/><line x1="${x}" y1="${y}" x2="${ex}" y2="${ey}" stroke="#e1a21b" stroke-width="14" stroke-linecap="round"/><line x1="${x}" y1="${y}" x2="${ex}" y2="${ey}" stroke="#8a6110" stroke-width="2" stroke-dasharray="10 8"/>`;};
+const pile=(x,y,w,h,rot=0)=>`<g transform="rotate(${rot} ${x+w/2} ${y+h/2})"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h/2}" fill="url(#st)"/><ellipse cx="${x+w}" cy="${y+h/2}" rx="${h/5}" ry="${h/2}" fill="#5f6b77"/><ellipse cx="${x+w}" cy="${y+h/2}" rx="${h/7}" ry="${h/2.6}" fill="#3e4954"/><rect x="${x+w*.12}" y="${y}" width="10" height="${h}" fill="#f2c200" opacity=".85"/><rect x="${x+w*.8}" y="${y}" width="10" height="${h}" fill="#f2c200" opacity=".85"/></g>`;
+const quay=`<rect y="470" width="800" height="130" fill="#7c8288"/><rect y="470" width="800" height="10" fill="#f2c200"/>`;
+const stamp=t=>`<text x="784" y="584" text-anchor="end" font-family="Arial" font-size="18" fill="#fff" opacity=".85">${t}</text>`;
+const SCENES={
+ vessel:t=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">${sky('#9cc3e4','#e8f0f6')}<rect y="390" width="800" height="210" fill="url(#w)"/>${hull(60,380,620)}${crane(260,310,58)}${crane(470,310,64)}${quay.replace('470','505').replace('470','505')}${stamp(t)}</svg>`,
+ lift:t=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">${sky('#8db7db','#dfeaf3')}<rect y="430" width="800" height="170" fill="url(#w)"/>${hull(-40,420,700)}${crane(230,350,62,300)}${crane(450,350,66,300)}<line x1="370" y1="85" x2="330" y2="230" stroke="#333" stroke-width="3"/><line x1="572" y1="75" x2="560" y2="230" stroke="#333" stroke-width="3"/>${pile(250,220,380,80,-3)}${stamp(t)}</svg>`,
+ spmt:t=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">${sky('#a9c9e6','#eef3f7')}<rect y="330" width="800" height="270" fill="#888e94"/><rect y="330" width="800" height="6" fill="#f2c200"/>${pile(90,250,560,130)}<rect x="110" y="385" width="540" height="40" fill="#d1c11a"/><g fill="#222">${Array.from({length:12},(_,i)=>`<circle cx="${130+i*45}" cy="440" r="16"/>`).join('')}</g><rect x="640" y="360" width="50" height="60" fill="#d1c11a"/>${stamp(t)}</svg>`,
+ weather:t=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">${sky('#5d6c7a','#a7b2bc')}<rect y="400" width="800" height="200" fill="#34495a"/>${hull(80,390,600,'#33465b')}${crane(280,320,80,240)}${crane(490,320,80,240)}<g stroke="#dfe6ec" stroke-width="2" opacity=".5">${Array.from({length:40},(_,i)=>`<line x1="${(i*53)%800}" y1="${(i*97)%400}" x2="${(i*53)%800-14}" y2="${(i*97)%400+34}"/>`).join('')}</g>${stamp(t)}</svg>`,
+ lashing:t=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">${sky('#6b7d8f','#9fb0c0')}<rect y="300" width="800" height="300" fill="#4a5560"/>${pile(-80,120,900,260)}<g stroke="#c9c9c9" stroke-width="10">${[120,300,480,660].map(x=>`<line x1="${x}" y1="380" x2="${x+60}" y2="560"/>`).join('')}</g><g fill="#e57d17">${[120,300,480,660].map(x=>`<rect x="${x-30}" y="370" width="60" height="24"/>`).join('')}</g>${stamp(t)}</svg>`,
+ hold:t=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><rect width="800" height="600" fill="#2f3a45"/><rect x="40" y="40" width="720" height="520" fill="#55626f"/><rect x="40" y="440" width="720" height="120" fill="#6e7b88"/>${pile(80,260,640,190)}<g fill="#8a5a2b">${[150,330,510,640].map(x=>`<rect x="${x}" y="445" width="40" height="40"/>`).join('')}</g>${stamp(t)}</svg>`,
+ barge:t=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">${sky('#9cc3e4','#eef3f7')}<rect y="380" width="800" height="220" fill="url(#w)"/><rect x="60" y="370" width="680" height="50" fill="#3c4a57"/><text x="90" y="405" fill="#e9eef3" font-family="Arial" font-weight="700" font-size="22">SCHELDE 33</text>${[0,1,2].map(i=>`<rect x="${160+i*170}" y="150" width="90" height="220" fill="#f2c200"/><rect x="${160+i*170}" y="150" width="90" height="26" fill="#d0d6dc"/>`).join('')}${stamp(t)}</svg>`,
+ plate:t=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">${sky('#b8cfe2','#eef3f7')}<rect y="320" width="800" height="280" fill="#8a8f94"/><ellipse cx="400" cy="400" rx="300" ry="80" fill="#4e5660"/><rect x="100" y="330" width="600" height="70" fill="#5f6873"/><ellipse cx="400" cy="330" rx="300" ry="80" fill="#7b858f"/><g fill="#8a5a2b">${[160,300,440,580].map(x=>`<rect x="${x}" y="470" width="60" height="30"/>`).join('')}</g>${stamp(t)}</svg>`,
+ notebook:()=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 800"><rect width="600" height="800" fill="#fffdf4"/>${Array.from({length:22},(_,i)=>`<line x1="0" x2="600" y1="${90+i*32}" y2="${90+i*32}" stroke="#cfe0ef" stroke-width="1.5"/>`).join('')}<line x1="60" x2="60" y1="0" y2="800" stroke="#f0a7a7" stroke-width="2"/><g font-family="Caveat,cursive" font-size="30" fill="#1f3d7a">${NOTEBOOK.lines.map((l,i)=>`<text x="72" y="${84+i*64}">${l.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</text>`).join('')}</g></svg>`
+};
+window.SCENES=SCENES;
+})();
