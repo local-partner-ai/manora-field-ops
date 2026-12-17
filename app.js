@@ -107,7 +107,7 @@ const RT={DAR:'Daily Activity Report',VSR:'Vessel Survey Report'};
 /* ---------- toast / sheet ---------- */
 let tt;
 function toast(msg,icon='check'){const t=$('#toast');t.innerHTML=ic(icon)+'<span>'+esc(msg)+'</span>';t.classList.toggle('top',!$('#sheet').hidden);t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2800)}
-function sheet(html,onMount){const s=$('#sheet');s.innerHTML=`<div class="pane" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;s.hidden=false;document.body.style.overflow='hidden';s.onclick=e=>{if(e.target===s||e.target.closest('[data-close]'))closeSheet()};onMount&&onMount(s.firstElementChild)}
+function sheet(html,onMount){$('#toast').classList.remove('on');const s=$('#sheet');s.innerHTML=`<div class="pane" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;s.hidden=false;document.body.style.overflow='hidden';s.onclick=e=>{if(e.target===s||e.target.closest('[data-close]'))closeSheet()};onMount&&onMount(s.firstElementChild)}
 function closeSheet(){const s=$('#sheet');s.hidden=true;s.innerHTML='';document.body.style.overflow='';stopRec&&stopRec()}
 const sheetHead=(t,sub='')=>`<div class="sh"><div><h2>${esc(t)}</h2>${sub?`<div class="mute sm">${sub}</div>`:''}</div><button class="iconbtn" data-close aria-label="Close" style="color:var(--navy)">${ic('x')}</button></div>`;
 
@@ -156,7 +156,7 @@ function roleSheet(){
  sheet(sheetHead('Switch role','Preview how each person on the team sees the app')+Object.entries(S0.USERS).map(([k,u])=>`<button class="card" data-role="${k}" style="display:block;width:100%;text-align:left;border:${st.role===k?'2px solid var(--orange)':'2px solid transparent'};cursor:pointer">
  <div class="row"><span class="av" style="background:${u.color};width:44px;height:44px">${u.initials}</span><div style="flex:1"><b>${esc(u.name)}</b> <span class="pill-role">${S0.ROLE_LABEL[k]}</span><div class="xs mute">${esc(u.title)} · ${esc(u.office)}</div></div>${st.role===k?`<span style="color:var(--orange)">${ic('check')}</span>`:''}</div>
  <ul class="xs mute" style="margin:8px 0 0;padding-left:56px">${perms[k].map(x=>`<li>${x}</li>`).join('')}</ul></button>`).join('')+
- `<div class="row sb" style="margin-top:6px"><button class="btn line" id="reset">${ic('sync')} Reset sample data</button><button class="btn ghost" id="inst">${ic('install')} Install on phone</button></div>`,
+ `<div class="btns stack" style="margin-top:6px"><button class="btn ghost" id="inst">${ic('install')} Install on your phone</button><button class="btn line" id="reset">${ic('sync')} Reset sample data</button></div>`,
  p=>{p.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{st.role=b.dataset.role;save();closeSheet();if(!can.insights()&&route().name==='insights')location.hash='#today';render();toast('Now viewing as '+U().name+' · '+S0.ROLE_LABEL[st.role],'swap')});
   p.querySelector('#reset').onclick=()=>{const r=st.role;st=seed();st.role=r;save();closeSheet();render();toast('Sample data reset')};
   p.querySelector('#inst').onclick=installSheet});
@@ -298,7 +298,7 @@ function vReports(){
  const vis=st.reports.filter(r=>can.allProjects()||r.pid==='p1');
  const g=[['Needs your approval',r=>r.status==='Submitted'&&can.approve()],['Ready to send',r=>r.status==='Approved'],['Drafts',r=>r.status==='Draft'],['Submitted',r=>r.status==='Submitted'&&!can.approve()],['Sent',r=>r.status==='Sent']];
  return `<h1 style="margin-bottom:12px">Reports</h1>
- <div class="btns" style="margin-bottom:16px"><button class="btn or" data-act="newReport" data-arg="p1">${ic('doc')} Daily Activity Report</button><button class="btn line" data-act="newReport" data-arg="p1:VSR">${ic('ship')} Vessel Survey</button></div>
+ <div class="btns" style="margin-bottom:16px"><button class="btn or" data-act="newReport" data-arg="p1">${ic('doc')} Daily Report</button><button class="btn line" data-act="newReport" data-arg="p1:VSR">${ic('ship')} Vessel Survey</button></div>
  ${g.map(([t,f])=>{const rs=vis.filter(f).sort((a,b)=>b.day.localeCompare(a.day));return rs.length?`<h3 class="mute" style="margin:6px 0 8px;font-size:15px">${t}</h3>${rs.map(reportCard).join('')}`:''}).join('')}
  <div class="card soon" style="margin-top:8px"><span class="chip">Coming soon</span><h3>More report templates</h3><p class="sm mute" style="margin:0">Site visit / project planning report, Statement of Facts and Manora's own templates, built from the examples you send.</p></div>`;
 }
