@@ -251,3 +251,39 @@ canvas.sigpad{width:100%;height:160px;background:#fff;border:1.5px dashed #b6c4d
 
 #toast{width:max-content;max-width:calc(100vw - 32px)}
 #sheet>.pane{max-height:calc(100vh - var(--st) - 16px);max-height:calc(100dvh - var(--st) - 16px)}
+
+/* sync status under the logo */
+.logo .ss{letter-spacing:.06em;font-size:11px}
+.logo .ss.synced{color:#8fd3b4}
+.logo .ss.syncing{color:#b9cde3}
+.logo .ss.offline{color:#f3c879}
+.offbar{display:flex;gap:10px;align-items:center;background:#fbefd5;color:#6b4a0c;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px;font-weight:600}
+.offbar svg{width:20px;height:20px;flex:none}
+.offbar[hidden]{display:none}
+
+/* tonight's report card */
+.tonight{display:flex;align-items:center;gap:12px;background:#fff;border-radius:16px;padding:14px;margin-bottom:14px;border:1.5px solid var(--line)}
+.tonight.go{border-color:var(--orange);background:#eef7fa}
+.tonight.done{border-color:#bfe3cd;background:#f0f8f3}
+.tonight .tn-ic{width:42px;height:42px;border-radius:12px;background:#e6f1f5;color:var(--orange);display:grid;place-items:center;flex:none}
+.tonight.done .tn-ic{background:#dff2e7;color:var(--ok)}
+.tonight .tn-ic svg{width:22px;height:22px}
+.tonight .tn-b{flex:1}
+.tonight .tn-b b{display:block;font-size:16px}
+.tonight .btn{flex:none;white-space:nowrap;min-height:42px;padding:8px 14px}
+@media(max-width:430px){.tonight{flex-wrap:wrap}.tonight .tn-b{flex:1 1 calc(100% - 60px)}.tonight .btn{flex:1 1 100%}}
+
+/* micro-animations */
+.list>li.fresh{animation:fresh 1.6s ease-out}
+@keyframes fresh{0%{background:#d8eef4;transform:translateY(-6px);opacity:.3}25%{opacity:1;transform:none}100%{background:transparent}}
+#toast.on svg{animation:pop .35s ease-out}
+@keyframes pop{0%{transform:scale(.3)}70%{transform:scale(1.25)}100%{transform:scale(1)}}
+.btn.ok{background:var(--ok)!important}
+.btn svg.pop{animation:pop .35s ease-out}
+.check input:checked{animation:pop .3s ease-out}
+.btn:active,.quick button:active,.tonight .btn:active{transform:scale(.97)}
+.btn,.quick button{transition:transform .08s}
+
+/* photo groups in report */
+.paper .pgh{font-weight:700;font-size:11.5px;color:var(--navy);margin:8px 0 4px}
+.paper .pgh:first-of-type{margin-top:0}

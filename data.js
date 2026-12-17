@@ -117,21 +117,21 @@ const OBJECTIVES=[
 /* photos: sample "field" pictures drawn as scenes */
 const PHOTOS=[
  {id:'ph1',pid:'p1',t:at(-1,'07:10'),src:'photos/p1-hold.jpg',cap:'Hold 2 opened — saddles and seafastening'},
- {id:'ph2',pid:'p1',t:at(-1,'08:41'),src:'photos/p1-lift.jpg',cap:'MP-S01 lowered onto SPMT'},
- {id:'ph3',pid:'p1',t:at(-1,'08:58'),src:'photos/p1-quay.jpg',cap:'MP-S01 landed, markings checked'},
- {id:'ph4',pid:'p1',t:at(-1,'14:35'),src:'photos/p1-inside.jpg',cap:'MP-S02 internal inspection'},
- {id:'ph5',pid:'p1',t:at(0,'07:12'),src:'photos/p1-lashing.jpg',cap:'MP-S03 chain lashings before removal'},
+ {id:'ph2',piece:'MP-S01',pid:'p1',t:at(-1,'08:41'),src:'photos/p1-lift.jpg',cap:'MP-S01 lowered onto SPMT'},
+ {id:'ph3',piece:'MP-S01',pid:'p1',t:at(-1,'08:58'),src:'photos/p1-quay.jpg',cap:'MP-S01 landed, markings checked'},
+ {id:'ph4',piece:'MP-S02',pid:'p1',t:at(-1,'14:35'),src:'photos/p1-inside.jpg',cap:'MP-S02 internal inspection'},
+ {id:'ph5',piece:'MP-S03',pid:'p1',t:at(0,'07:12'),src:'photos/p1-lashing.jpg',cap:'MP-S03 chain lashings before removal'},
  {id:'ph6',pid:'p1',t:at(0,'08:05'),src:'photos/p1-tanktop.jpg',cap:'Hold 2 tank top and grillage'},
- {id:'ph7',pid:'p2',t:at(-1,'10:10'),src:'photos/p2-barge.jpg',cap:'Previous trip — TPs seafastened, tug alongside'},
- {id:'ph8',pid:'p2',t:at(-1,'10:12'),src:'photos/p2-antwerp.jpg',cap:'Previous trip — barge passing Antwerp'},
- {id:'ph9',pid:'p2',t:at(-1,'10:14'),src:'photos/p2-tow.jpg',cap:'Previous trip — under tow to Maasvlakte'},
+ {id:'ph7',piece:'TP-13',pid:'p2',t:at(-1,'10:10'),src:'photos/p2-barge.jpg',cap:'Previous trip — TPs seafastened, tug alongside'},
+ {id:'ph8',piece:'TP-13',pid:'p2',t:at(-1,'10:12'),src:'photos/p2-antwerp.jpg',cap:'Previous trip — barge passing Antwerp'},
+ {id:'ph9',piece:'TP-13',pid:'p2',t:at(-1,'10:14'),src:'photos/p2-tow.jpg',cap:'Previous trip — under tow to Maasvlakte'},
  {id:'ph10',pid:'p3',t:at(-9,'08:30'),src:'photos/p3-frame.jpg',cap:'Boat landing frame staged for stuffing'},
  {id:'ph11',pid:'p3',t:at(-9,'09:15'),src:'photos/p3-stuffing.jpg',cap:'40ft HC stuffed — lashing check'},
  {id:'ph12',pid:'p3',t:at(-9,'10:05'),src:'photos/p3-jig.jpg',cap:'Frames on stuffing beams'},
  {id:'ph13',pid:'p3',t:at(-9,'11:40'),src:'photos/p3-bundles.jpg',cap:'Secondary steel bundled and strapped'},
- {id:'ph14',pid:'p4',t:at(-14,'09:40'),src:'photos/p4-hold.jpg',cap:'Anvil plate AP-01 wrapped in hold'},
- {id:'ph15',pid:'p4',t:at(-14,'10:20'),src:'photos/p4-lift.jpg',cap:'AP-01 lifted from hold'},
- {id:'ph16',pid:'p4',t:at(-14,'11:05'),src:'photos/p4-spmt.jpg',cap:'AP-01 on SPMT, ready for quay'}
+ {id:'ph14',piece:'AP-01',pid:'p4',t:at(-14,'09:40'),src:'photos/p4-hold.jpg',cap:'Anvil plate AP-01 wrapped in hold'},
+ {id:'ph15',piece:'AP-01',pid:'p4',t:at(-14,'10:20'),src:'photos/p4-lift.jpg',cap:'AP-01 lifted from hold'},
+ {id:'ph16',piece:'AP-01',pid:'p4',t:at(-14,'11:05'),src:'photos/p4-spmt.jpg',cap:'AP-01 on SPMT, ready for quay'}
 ];
 
 const REPORTS=[

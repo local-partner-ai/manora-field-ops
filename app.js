@@ -72,7 +72,18 @@ if(st.seededOn!==today()){
  try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}
 }
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){toast('Storage is full on this device')}};
-const touch=()=>{st.userTouched=true;save()};
+const touch=()=>{st.userTouched=true;save();markSync()};
+/* sync status shown under the logo */
+let syncState=navigator.onLine===false?'offline':'synced',syncT,pending=0;
+function syncLabel(){return {synced:'● Synced',syncing:'Syncing…',offline:'● Saved on device'}[syncState]}
+function paintSync(){const el=$('#syncst');if(el){el.textContent=syncLabel();el.className='ss '+syncState}const ob=$('#offline');if(ob)ob.hidden=syncState!=='offline'}
+function markSync(){if(navigator.onLine===false){syncState='offline';pending++;paintSync();return}syncState='syncing';paintSync();clearTimeout(syncT);syncT=setTimeout(()=>{syncState='synced';st.dropboxAt=new Date().toISOString();save();paintSync()},1100)}
+addEventListener('offline',()=>{syncState='offline';paintSync();toast('Offline · everything is saved on this phone','alert')});
+addEventListener('online',()=>{const n=pending;pending=0;syncState='syncing';paintSync();setTimeout(()=>{syncState='synced';st.dropboxAt=new Date().toISOString();save();paintSync();toast(n?`Back online · ${n} change${n>1?'s':''} synced`:'Back online · synced','sync')},1200)});
+/* haptic tick: vibrate where supported, iOS 18+ switch trick otherwise */
+let hapEl;
+function haptic(){try{if(navigator.vibrate&&navigator.vibrate(12))return;if(!hapEl){hapEl=document.createElement('label');hapEl.setAttribute('aria-hidden','true');hapEl.style.cssText='position:fixed;left:-99px;top:0;opacity:0;pointer-events:none';const i=document.createElement('input');i.type='checkbox';i.setAttribute('switch','');hapEl.appendChild(i);document.body.appendChild(hapEl)}hapEl.click()}catch(e){}}
+const fresh=new Set();
 save();
 
 /* user photos live in IndexedDB */
@@ -106,7 +117,7 @@ const RT={DAR:'Daily Activity Report',VSR:'Vessel Survey Report'};
 
 /* ---------- toast / sheet ---------- */
 let tt;
-function toast(msg,icon='check'){const t=$('#toast');t.innerHTML=ic(icon)+'<span>'+esc(msg)+'</span>';t.classList.toggle('top',!$('#sheet').hidden);t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2800)}
+function toast(msg,icon='check'){if(icon==='check'||icon==='send'||icon==='sync')haptic();const t=$('#toast');t.innerHTML=ic(icon)+'<span>'+esc(msg)+'</span>';t.classList.toggle('top',!$('#sheet').hidden);t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2800)}
 function sheet(html,onMount){$('#toast').classList.remove('on');const s=$('#sheet');s.innerHTML=`<div class="pane" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;s.hidden=false;document.body.style.overflow='hidden';s.onclick=e=>{if(e.target===s||e.target.closest('[data-close]'))closeSheet()};onMount&&onMount(s.firstElementChild)}
 function closeSheet(){const s=$('#sheet');s.hidden=true;s.innerHTML='';document.body.style.overflow='';stopRec&&stopRec()}
 const sheetHead=(t,sub='')=>`<div class="sh"><div><h2>${esc(t)}</h2>${sub?`<div class="mute sm">${sub}</div>`:''}</div><button class="iconbtn" data-close aria-label="Close" style="color:var(--navy)">${ic('x')}</button></div>`;
@@ -118,7 +129,7 @@ const agoText=iso=>{const m=Math.round((Date.now()-new Date(iso))/60000);return 
 /* ---------- header & tabs ---------- */
 function renderTop(){
  const u=U();const n=nudges().length;
- $('#top').innerHTML=`<a class="logo" href="#today" aria-label="Manora home">${MARK()}<span>MANORA<small>FIELD OPS</small></span></a><span class="sp"></span>
+ $('#top').innerHTML=`<a class="logo" href="#today" aria-label="Manora home">${MARK()}<span>MANORA<small id="syncst" class="ss ${syncState}">${syncLabel()}</small></span></a><span class="sp"></span>
  <button class="iconbtn" id="bell" aria-label="Reminders">${ic('bell')}${n?'<span class="dot"></span>':''}</button>
  <button class="who" id="who" aria-label="Switch role"><span class="av" style="background:${u.color}">${u.initials}</span><span class="r"><b>${esc(u.name.split(' ')[0])}</b>${({director:'Director',manager:'Site Manager',field:'Field Rep'})[u.role]}</span></button>`;
  $('#who').onclick=roleSheet;$('#bell').onclick=bellSheet;
@@ -134,6 +145,7 @@ function renderTabs(){
 function nudges(){
  const out=[];const now=nowHM();
  for(const o of st.objectives)if(o.day===today()&&!o.done&&(can.allProjects()||o.pid==='p1')){const late=o.due<now;const soon=!late&&minsBetween(now,o.due)<=90;if(late||soon)out.push({o,late})}
+ if(new Date().getHours()>=16&&!todayReport())out.push({gen:true});
  if(can.approve())st.reports.filter(r=>r.status==='Submitted').forEach(r=>out.push({r,approve:true}));
  if(can.send())st.reports.filter(r=>r.status==='Approved').forEach(r=>out.push({r,send:true}));
  return out;
@@ -141,9 +153,9 @@ function nudges(){
 const minsBetween=(a,b)=>{const[x,y]=a.split(':').map(Number),[p,q]=b.split(':').map(Number);return(p*60+q)-(x*60+y)};
 function bellSheet(){
  const n=nudges();
- sheet(sheetHead('Reminders','Objectives coming due and reports waiting on you')+(n.length?`<div class="card"><ul class="list">${n.map(x=>x.o?`<li><span class="t">${x.o.due}</span><div class="body"><b>${esc(x.o.text)}</b><div class="xs mute">${esc(proj(x.o.pid).ref)} · ${x.late?'<span style="color:var(--bad);font-weight:700">Overdue</span>':'Due soon'}</div></div><button class="btn ghost" data-done="${x.o.id}" style="min-height:38px;padding:0 12px">Done</button></li>`:`<li><span class="t">${ic('doc')}</span><div class="body"><b>${esc(RT[x.r.type])}</b><div class="xs mute">${esc(proj(x.r.pid).ref)} · ${fmtDay(x.r.day)} · ${x.approve?'Waiting for your approval':'Approved, ready to send to client'}</div></div><a class="btn ghost" href="#report-${x.r.id}" data-close style="min-height:38px;padding:0 12px">Open</a></li>`).join('')}</ul></div>`:'<div class="empty">You are all caught up.</div>')+
+ sheet(sheetHead('Reminders','Objectives coming due and reports waiting on you')+(n.length?`<div class="card"><ul class="list">${n.map(x=>x.gen?`<li><span class="t">${ic('doc')}</span><div class="body"><b>Generate tonight's report</b><div class="xs mute">${esc(proj('p1').ref)} · end of shift</div></div><button class="btn or" data-gen style="min-height:38px;padding:0 12px">Generate</button></li>`:x.o?`<li><span class="t">${x.o.due}</span><div class="body"><b>${esc(x.o.text)}</b><div class="xs mute">${esc(proj(x.o.pid).ref)} · ${x.late?'<span style="color:var(--bad);font-weight:700">Overdue</span>':'Due soon'}</div></div><button class="btn ghost" data-done="${x.o.id}" style="min-height:38px;padding:0 12px">Done</button></li>`:`<li><span class="t">${ic('doc')}</span><div class="body"><b>${esc(RT[x.r.type])}</b><div class="xs mute">${esc(proj(x.r.pid).ref)} · ${fmtDay(x.r.day)} · ${x.approve?'Waiting for your approval':'Approved, ready to send to client'}</div></div><a class="btn ghost" href="#report-${x.r.id}" data-close style="min-height:38px;padding:0 12px">Open</a></li>`).join('')}</ul></div>`:'<div class="empty">You are all caught up.</div>')+
  `<div class="card soon"><span class="chip">Coming soon</span><h3>Live notifications</h3><p class="sm mute" style="margin:0">Push alerts to your phone when a report is submitted, a weather hold is logged or an objective is about to slip.</p></div>`,
- p=>p.querySelectorAll('[data-done]').forEach(b=>b.onclick=()=>{st.objectives.find(o=>o.id===b.dataset.done).done=true;touch();closeSheet();render();toast('Objective completed')}));
+ p=>{p.querySelectorAll('[data-gen]').forEach(b=>b.onclick=()=>{closeSheet();ACT.genTonight()});p.querySelectorAll('[data-done]').forEach(b=>b.onclick=()=>{st.objectives.find(o=>o.id===b.dataset.done).done=true;touch();closeSheet();render();toast('Objective completed')})});
 }
 function nudgeTick(){
  const now=nowHM();
@@ -173,20 +185,36 @@ function render(){
  renderTop();renderTabs();
  const r=route();const v=$('#view');
  const views={today:vToday,projects:vProjects,project:vProject,reports:vReports,report:vReport,insights:vInsights,me:vMe,capture:()=>{location.replace('#today');captureSheet();return ''}};
- v.innerHTML=(views[r.name]||vToday)(r.arg);
+ v.innerHTML=`<div class="offbar" id="offline" ${syncState==='offline'?'':'hidden'}>${ic('alert')}<span>You're offline. Everything is saved on this phone and syncs when you're back.</span></div>`+(views[r.name]||vToday)(r.arg);
  bind(v);
  window.scrollTo({top:0});
 }
 addEventListener('hashchange',()=>{const r=route();if(r.name!=='project')ptab='overview';render()});
 function bind(root){
  root.querySelectorAll('[data-act]').forEach(b=>b.onclick=e=>{e.preventDefault();ACT[b.dataset.act](b.dataset.arg,b)});
- root.querySelectorAll('input[data-obj]').forEach(c=>c.onchange=()=>{const o=st.objectives.find(x=>x.id===c.dataset.obj);o.done=c.checked;touch();c.closest('.check').classList.toggle('done',c.checked);renderTop();if(c.checked)toast('Objective completed')});
+ root.querySelectorAll('input[data-obj]').forEach(c=>c.onchange=()=>{const o=st.objectives.find(x=>x.id===c.dataset.obj);o.done=c.checked;touch();haptic();c.closest('.check').classList.toggle('done',c.checked);renderTop();if(c.checked)toast('Objective completed')});
 }
 
 /* ---------- TODAY ---------- */
 function liveProject(){return proj('p1')}
 function crewOnSite(pid){return st.signins.filter(s=>!s.out&&dayOf(s.in)===today()&&crewById(s.cid)?.pid===pid)}
 const crewById=id=>st.crew.find(c=>c.id===id);
+function todayReport(){return st.reports.filter(r=>r.pid==='p1'&&r.type==='DAR'&&r.day===today()).sort((a,b)=>b.id.localeCompare(a.id))[0]}
+function tonightCard(p,r){
+ const n=st.logs.filter(l=>l.pid===p.id&&dayOf(l.t)===today()).length,ph=st.photos.filter(x=>x.pid===p.id&&dayOf(x.t)===today()).length,cr=st.signins.filter(s=>crewById(s.cid)?.pid===p.id&&dayOf(s.in)===today()).length;
+ const stats=`${n} log entr${n===1?'y':'ies'} · ${ph} photo${ph===1?'':'s'} · ${cr} crew`;
+ const late=new Date().getHours()>=16;
+ let t,sub,btn,act='',href='',tone='';
+ if(!r){t=late?'End of shift? Generate tonight\'s report':'Tonight\'s report is building itself';sub=late?`Everything from today is ready to go in: ${stats}.`:`So far today: ${stats}. Generate it whenever you're ready.`;btn=`${ic('doc')} ${late?'Generate report':'Preview report'}`;act='genTonight';tone=late?'go':''}
+ else{href='#report-'+r.id;
+  if(r.status==='Draft'){t='Tonight\'s report is drafted';sub=r.signed?'Signed. '+(can.approve()?'Approve it, then send.':'Submit it for approval.'):'Review it, add remarks and sign.';btn=`${ic('pen')} Review & sign`;tone='go'}
+  else if(r.status==='Submitted'){t=can.approve()?'Report ready to review':'Report submitted';sub=can.approve()?`From ${esc(userById(r.by).name)}. Check it and approve.`:'Waiting for a Site Manager or Director to approve.';btn=can.approve()?`${ic('check')} Review`:`${ic('doc')} Open`;tone=can.approve()?'go':''}
+  else if(r.status==='Approved'){t=can.send()?'Report ready to send':'Report approved';sub=can.send()?`Approved. Send it to ${esc(p.client)}.`:'Ben will send it to the client.';btn=can.send()?`${ic('send')} Review & send`:`${ic('doc')} Open`;tone=can.send()?'go':''}
+  else{t='Tonight\'s report is sent';sub=`Sent to ${esc(r.sentTo)} at ${hm(r.sentAt||'T00:00')} and filed in Dropbox.`;btn=`${ic('doc')} Open`;tone='done'}}
+ return `<div class="tonight ${tone}"><div class="tn-ic">${ic(tone==='done'?'check':'doc')}</div><div class="tn-b"><b>${t}</b><div class="sm">${sub}</div></div>${href?`<a class="btn ${tone==='go'?'or':'ghost'}" href="${href}">${btn}</a>`:`<button class="btn ${tone==='go'?'or':'ghost'}" data-act="${act}">${btn}</button>`}</div>`;
+}
+function byPiece(list,p){const order=[...p.cargo.map(c=>c.id),''];const g={};list.forEach(x=>(g[x.piece||'']??=[]).push(x));return order.filter(k=>g[k]).map(k=>({k,label:k?k+' · '+(p.cargo.find(c=>c.id===k)?.desc||''):'General / site',items:g[k]}))}
+let phGroup=true;
 function vToday(){
  const u=U(),p=liveProject(),v=vessel(p.vessel);
  const logs=st.logs.filter(l=>l.pid===p.id&&dayOf(l.t)===today()).sort((a,b)=>b.t.localeCompare(a.t));
@@ -195,7 +223,8 @@ function vToday(){
  const open=objs.filter(o=>!o.done).length;
  const n=nudges();const late=n.filter(x=>x.o&&x.late);
  const hr=new Date().getHours();const greet=hr<12?'Good morning':hr<18?'Good afternoon':'Good evening';
- const pend=st.reports.filter(r=>(can.approve()&&r.status==='Submitted')||(can.send()&&r.status==='Approved'));
+ const tr=todayReport();
+ const pend=st.reports.filter(r=>r!==tr&&((can.approve()&&r.status==='Submitted')||(can.send()&&r.status==='Approved')));
  return `
  <p class="mute sm" style="margin:0 0 4px">${fmtLong(today())}</p>
  <h1 style="margin-bottom:14px">${greet}, ${esc(u.name.split(' ')[0])}</h1>
@@ -207,6 +236,7 @@ function vToday(){
   <div class="mute sm">${esc(v.name)} · ${esc(p.berth)}, ${esc(p.port)}</div>
   <div class="kpis"><div class="kpi"><b>${crewOnSite(p.id).length}</b><span>Crew on site</span></div><div class="kpi"><b>${lifts}/${p.cargo.length}</b><span>Pieces ashore</span></div><div class="kpi"><b>${open}</b><span>To-dos open</span></div></div>
  </a>
+ ${tonightCard(p,tr)}
  <div class="quick" style="margin-bottom:14px">
   <button data-act="logEntry">${ic('pen')}Log entry</button><button data-act="photo">${ic('camera')}Photo</button><button data-act="voice">${ic('mic')}Voice note</button><button data-act="scan">${ic('scan')}Scan notes</button>
  </div>
@@ -221,7 +251,7 @@ function vToday(){
 }
 const objRow=o=>{const late=!o.done&&o.day===today()&&o.due<nowHM();return `<label class="check ${o.done?'done':''}"><input type="checkbox" data-obj="${o.id}" ${o.done?'checked':''}><span style="flex:1"><span class="lbl">${esc(o.text)}</span><span class="xs mute" style="display:block">Due ${o.due}${can.allProjects()?' · '+esc(proj(o.pid).ref):''} ${late?'<span class="chip bad" style="margin-left:4px">Overdue</span>':''}</span></span></label>`};
 const KIND_IC={Lift:'box',Weather:'wind',Crew:'users',Vessel:'ship',Survey:'check',Lashing:'lock',General:'pen',Photo:'camera'};
-const logRow=l=>`<li><span class="t">${hm(l.t)}</span><div class="body"><span class="tag">${esc(l.kind)}${l.piece?' · '+esc(l.piece):''}</span><div>${esc(l.text)}</div>${l.src?`<div class="xs mute">From ${esc(l.src)}</div>`:''}</div></li>`;
+const logRow=l=>`<li class="${fresh.has(l.id)?'fresh':''}"><span class="t">${hm(l.t)}</span><div class="body"><span class="tag">${esc(l.kind)}${l.piece?' · '+esc(l.piece):''}</span><div>${esc(l.text)}</div>${l.src?`<div class="xs mute">From ${esc(l.src)}</div>`:''}</div></li>`;
 
 /* ---------- PROJECTS ---------- */
 let pfilter='Active';
@@ -259,7 +289,12 @@ function vProject(id){
  }
  if(ptab==='photos'){
   const ph=st.photos.filter(x=>x.pid===p.id).sort((a,b)=>b.t.localeCompare(a.t));
-  body=`<button class="btn or block" data-act="photo" style="margin-bottom:14px">${ic('camera')} Take or add photos</button><div class="card"><div class="photos">${ph.map(x=>`<figure><img src="${photoSrc(x)}" alt="${esc(x.cap)}" loading="lazy"><figcaption>${hm(x.t)} · ${esc(x.cap)}</figcaption></figure>`).join('')}</div>${ph.length?'':'<div class="empty">No photos yet.</div>'}<p class="xs mute" style="margin:10px 0 0">Photos are timestamped and filed by day. They drop into the matching report automatically.</p></div>`;
+  const fig=x=>`<figure><img src="${photoSrc(x)}" alt="${esc(x.cap)}" loading="lazy"><figcaption>${hm(x.t)} · ${esc(x.cap)}</figcaption></figure>`;
+  const groups=phGroup?byPiece(ph,p):[{k:'all',label:'All photos, newest first',items:ph}];
+  body=`<button class="btn or block" data-act="photo" style="margin-bottom:14px">${ic('camera')} Take or add photos</button>
+  <div class="seg" style="margin-bottom:10px"><button class="${phGroup?'on':''}" data-act="phGroup" data-arg="1">By piece</button><button class="${phGroup?'':'on'}" data-act="phGroup" data-arg="0">By time</button></div>
+  ${groups.map(g=>`<div class="card"><div class="row sb" style="margin-bottom:10px"><h3 style="margin:0">${esc(g.label)}</h3><span class="chip">${g.items.length}</span></div><div class="photos">${g.items.map(fig).join('')}</div></div>`).join('')||'<div class="empty">No photos yet.</div>'}
+  <p class="xs mute" style="margin:0 0 14px">Photos are tagged by piece and time. Reports group them the same way.</p>`;
  }
  if(ptab==='crew'){
   const on=crewOnSite(p.id);
@@ -342,7 +377,7 @@ function paperHTML(r){
   body=`${projKV}<h4>VESSEL PARTICULARS</h4><table class="kv">${[['Name',v.name],['Type',v.type],['IMO',v.imo],['Flag',v.flag],['Built',v.built],['LOA / Beam',v.loa+' / '+v.beam],['Draft',v.draft],['DWT',v.dwt],['Cargo gear',v.cranes],['Master',v.master]].map(([k,x])=>`<tr><td>${k}</td><td>${esc(x)}</td></tr>`).join('')}</table>
   <h4>SURVEY FINDINGS</h4><table><tr><th>Item</th><th>Condition</th><th>Remarks</th></tr>${(r.survey||SURVEY_ITEMS).map(([a,b,c])=>`<tr><td>${esc(a)}</td><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join('')}</table>`;
  }
- body+=`<h4>PHOTOS</h4><div class="pg">${d.photos.map(x=>`<figure><img src="${photoSrc(x)}" alt=""><figcaption>${hm(x.t)} · ${esc(x.cap)}</figcaption></figure>`).join('')}</div>
+ body+=`<h4>PHOTOS</h4>${byPiece(d.photos,p).map(g=>`<div class="pgh">${esc(g.label)}</div><div class="pg">${g.items.map(x=>`<figure><img src="${photoSrc(x)}" alt=""><figcaption>${hm(x.t)} · ${esc(x.cap)}</figcaption></figure>`).join('')}</div>`).join('')}
  <h4>REMARKS</h4><p style="margin:0;white-space:pre-wrap">${esc(r.remarks||'No further remarks.')}</p><h4>SIGN-OFF</h4>${sigBlock}`;
  return `<div class="paper">${head}<div class="pb">${body}</div><div class="pf"><span>${S0.OFFICES.map(o=>esc(o.name+' · '+o.city)).join('  |  ')}</span><span>Logistics Made Easy.</span></div></div>`;
 }
@@ -429,7 +464,7 @@ function logEntrySheet(){
 }
 function addLog(pid,time,kind,text,piece,src){
  const l={id:uid('l'),pid,t:today()+'T'+(time||nowHM()),kind,text:text.charAt(0).toUpperCase()+text.slice(1),by:U().id};if(piece)l.piece=piece;if(src)l.src=src;
- st.logs.push(l);
+ st.logs.push(l);fresh.add(l.id);setTimeout(()=>fresh.delete(l.id),4000);
  const p=proj(pid);if(piece&&/set down|landed|ashore/i.test(text)){const c=p.cargo.find(c=>c.id===piece);if(c){c.status='Discharged';p.progress=Math.min(100,Math.round(p.cargo.filter(c=>/Discharged/.test(c.status)).length/p.cargo.length*100))}}
  touch();st.dropboxAt=new Date().toISOString();save();return l;
 }
@@ -437,10 +472,11 @@ function photoSheet(){
  sheet(sheetHead('Add photos','Use the camera or pick from your library')+`${projSelect()}
  <label class="btn or block" style="margin-bottom:10px">${ic('camera')} Take photo<input type="file" accept="image/*" capture="environment" id="ph-cam" class="sr"></label>
  <label class="btn line block" style="margin-bottom:12px">${ic('folder')} Choose from library<input type="file" accept="image/*" multiple id="ph-lib" class="sr"></label>
- <label class="f">Caption (optional)<input id="ph-cap" placeholder="e.g. MP-S03 landed on SPMT"></label><div id="ph-st" class="sm mute"></div>`,
- pane=>{const go=async e=>{const fs=[...e.target.files];if(!fs.length)return;pane.querySelector('#ph-st').textContent='Saving '+fs.length+' photo'+(fs.length>1?'s':'')+'…';const pid=pane.querySelector('#cap-p').value;const cap=pane.querySelector('#ph-cap').value.trim();
-  for(const f of fs){const d=await compress(f);if(!d)continue;const id=uid('ph');imgCache[id]=d;await putImg(id,d);st.photos.push({id,pid,t:today()+'T'+nowHM(),cap:cap||'Site photo'})}
-  touch();closeSheet();render();dropboxSync(fs.length+' photo'+(fs.length>1?'s':'')+' saved · synced to Dropbox')};
+ <div class="f2"><label class="f">Piece<select id="ph-pc"></select></label><label class="f">Caption (optional)<input id="ph-cap" placeholder="e.g. Landed on SPMT"></label></div><div id="ph-st" class="sm mute"></div>`,
+ pane=>{const fillPc=()=>{const p=proj(pane.querySelector('#cap-p').value);const nxt=p.cargo.find(c=>!/Discharged|Shipped|Delivered/.test(c.status));pane.querySelector('#ph-pc').innerHTML='<option value="">General / site</option>'+p.cargo.map(c=>`<option ${nxt&&c.id===nxt.id?'selected':''}>${esc(c.id)}</option>`).join('')};fillPc();pane.querySelector('#cap-p').onchange=fillPc;
+  const go=async e=>{const fs=[...e.target.files];if(!fs.length)return;const pc=pane.querySelector('#ph-pc').value;pane.querySelector('#ph-st').textContent='Saving '+fs.length+' photo'+(fs.length>1?'s':'')+'…';const pid=pane.querySelector('#cap-p').value;const cap=pane.querySelector('#ph-cap').value.trim();
+  for(const f of fs){const d=await compress(f);if(!d)continue;const id=uid('ph');imgCache[id]=d;await putImg(id,d);st.photos.push({id,pid,piece:pc||undefined,t:today()+'T'+nowHM(),cap:cap||(pc?pc+' · site photo':'Site photo')})}
+  touch();closeSheet();render();dropboxSync(fs.length+' photo'+(fs.length>1?'s':'')+(pc?' tagged '+pc:'')+' · synced to Dropbox')};
   pane.querySelector('#ph-cam').onchange=go;pane.querySelector('#ph-lib').onchange=go});
 }
 
@@ -594,7 +630,7 @@ ${esc(S0.USERS[st.role].office.split(' · ')[0])}</textarea></label>
  <label class="check"><input type="checkbox" id="sd-db" checked><span class="lbl sm">File a copy in Dropbox · ${esc(p.dropbox)}/Reports</span></label>
  <button class="btn or block" id="sd-go" style="margin-top:10px">${ic('send')} Send</button>
  <button class="btn line block" id="sd-share" style="margin-top:8px">${ic('share')} Share PDF from my phone instead</button>`,
- pane=>{pane.querySelector('#sd-go').onclick=()=>{const b=pane.querySelector('#sd-go');b.disabled=true;b.innerHTML=ic('sync','spin')+' Sending…';setTimeout(()=>{r.status='Sent';r.sentAt=today()+'T'+nowHM();r.sentTo=pane.querySelector('#sd-to').value;touch();const o=st.objectives.find(o=>o.pid===r.pid&&o.day===today()&&/send daily activity report/i.test(o.text));if(o&&r.type==='DAR'&&r.day===today())o.done=true;save();closeSheet();render();toast('Sent to '+r.sentTo);if(pane.querySelector('#sd-db').checked)setTimeout(()=>dropboxSync('Filed in Dropbox · /Reports'),2900)},1300)};
+ pane=>{pane.querySelector('#sd-go').onclick=()=>{const b=pane.querySelector('#sd-go');b.disabled=true;b.innerHTML=ic('sync','spin')+' Sending…';setTimeout(()=>{b.innerHTML=ic('check','pop')+' Sent';b.classList.add('ok');haptic()},1000);setTimeout(()=>{r.status='Sent';r.sentAt=today()+'T'+nowHM();r.sentTo=pane.querySelector('#sd-to').value;touch();const o=st.objectives.find(o=>o.pid===r.pid&&o.day===today()&&/send daily activity report/i.test(o.text));if(o&&r.type==='DAR'&&r.day===today())o.done=true;save();closeSheet();render();toast('Sent to '+r.sentTo);if(pane.querySelector('#sd-db').checked)setTimeout(()=>dropboxSync('Filed in Dropbox · /Reports'),2900)},1700)};
   pane.querySelector('#sd-share').onclick=()=>exportPDF(r,true)});
 }
 
@@ -628,7 +664,10 @@ async function buildPDF(r){
   H('VESSEL PARTICULARS');table([{w:45},{w:137}],[['Name',v.name],['Type',v.type],['IMO',v.imo],['Flag',v.flag],['Built',v.built],['LOA / Beam',v.loa+' / '+v.beam],['Draft',v.draft],['DWT',v.dwt],['Cargo gear',v.cranes],['Master',v.master]],{kv:true});
   H('SURVEY FINDINGS');table([{h:'Item',w:62},{h:'Condition',w:34},{h:'Remarks',w:86}],(r.survey||SURVEY_ITEMS));
  }
- if(d.photos.length){H('PHOTOS');const cw=(W-2*M-8)/3,ch=cw*.75;let i=0;for(const ph of d.photos){const j=await photoJPEG(ph);if(i%3===0)need(ch+9);const x=M+(i%3)*(cw+4);if(j){const r_=j.h/j.w;let dw=cw,dh=cw*r_;if(dh>ch){dh=ch;dw=ch/r_}doc.addImage(j.d,'JPEG',x,y,dw,dh)}doc.setFontSize(7);doc.setTextColor(...GREY);doc.text(doc.splitTextToSize(clean(hm(ph.t)+'  '+ph.cap),cw)[0],x,y+ch+3.5);i++;if(i%3===0)y+=ch+8}if(i%3)y+=ch+8}
+ if(d.photos.length){H('PHOTOS');const cw=(W-2*M-8)/3,ch=cw*.75;
+  for(const g of byPiece(d.photos,p)){need(ch+16);doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(...NAVY);doc.text(clean(g.label),M,y);y+=3;let i=0;
+   for(const ph of g.items){const j=await photoJPEG(ph);if(i%3===0&&i)need(ch+9);const x=M+(i%3)*(cw+4);if(j){const r_=j.h/j.w;let dw=cw,dh=cw*r_;if(dh>ch){dh=ch;dw=ch/r_}doc.addImage(j.d,'JPEG',x,y,dw,dh)}doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(...GREY);doc.text(doc.splitTextToSize(clean(hm(ph.t)+'  '+ph.cap),cw)[0],x,y+ch+3.5);i++;if(i%3===0)y+=ch+8}
+   if(i%3)y+=ch+8;y+=1}}
  H('REMARKS');doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(30);const rl=doc.splitTextToSize(clean(r.remarks||'No further remarks.'),W-2*M);need(rl.length*4.5);doc.text(rl,M,y);y+=rl.length*4.5+4;
  H('SIGN-OFF');need(32);const sw=(W-2*M-10)/2;[[r.signed?.img,r.signed?.name,'For Manora Logistics'],[r.signed?.wimg,r.signed?.witness,'Witnessed by (vessel)']].forEach(([img,n,l],k)=>{const x=M+k*(sw+10);if(img){const pr=doc.getImageProperties(img);const s=Math.min(sw/pr.width,15/pr.height);const w=pr.width*s,h=pr.height*s;doc.addImage(img,'PNG',x,y+17.5-h,w,h)}doc.setDrawColor(150);doc.line(x,y+19,x+sw,y+19);doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(30);doc.text(clean(n||''),x,y+23.5);doc.setFont('helvetica','normal');doc.setTextColor(...GREY);doc.text(l,x,y+27.5)});
  footer();
@@ -669,10 +708,11 @@ function xlsOps(){const wb=XLSX.utils.book_new();
 
 /* ---------- actions ---------- */
 const ACT={
+ genTonight:()=>{const r=newReport('p1','DAR');haptic();location.hash='#report-'+r.id;toast('Tonight\'s report is ready to review')},
  bell:bellSheet,logEntry:logEntrySheet,photo:photoSheet,voice:voiceSheet,scan:scanSheet,
  signInQuick:()=>signInSheet(curPid()),newReportQuick:()=>newReportSheet(curPid()),
  gotoLog:()=>{ptab='log';location.hash='#project-p1';render()},
- ptab:k=>{ptab=k;render()},pfilter:f=>{pfilter=f;render()},
+ ptab:k=>{ptab=k;render()},phGroup:v=>{phGroup=v==='1';render()},pfilter:f=>{pfilter=f;render()},
  addObj:()=>sheet(sheetHead('Add objective')+`${projSelect('ob-p')}<label class="f">Objective<input id="ob-x" placeholder="e.g. Confirm SPMT for 14:00"></label><label class="f">Due<input type="time" id="ob-t" value="${pad(Math.min(23,new Date().getHours()+2))}:00"></label><button class="btn or block" id="ob-go">${ic('check')} Add</button><p class="xs mute">You will get a reminder 45 minutes before it is due.</p>`,pane=>pane.querySelector('#ob-go').onclick=()=>{const x=pane.querySelector('#ob-x').value.trim();if(!x)return;st.objectives.push({id:uid('o'),pid:pane.querySelector('#ob-p').value,day:today(),text:x,due:pane.querySelector('#ob-t').value,done:false});touch();closeSheet();render();toast('Objective added · reminder set','bell')}),
  cargoStatus:a=>{const [pid,i]=a.split(':');const c=proj(pid).cargo[i];const seq=['In fabrication','Ready on quay','On board','At sea','Discharged','Delivered'];c.status=seq[(seq.indexOf(c.status)+1)%seq.length];touch();render()},
  vesselPick:pid=>sheet(sheetHead('Choose vessel','Particulars fill into the job and its reports')+st.vessels.map(v=>`<button class="card" data-v="${v.id}" style="display:block;width:100%;text-align:left;border:0;cursor:pointer"><b>${esc(v.name)}</b><div class="xs mute">${esc(v.type)} · IMO ${esc(v.imo)} · ${esc(v.loa)} · ${esc(v.cranes)}</div></button>`).join(''),pane=>pane.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{proj(pid).vessel=b.dataset.v;touch();closeSheet();render();toast('Vessel details updated')})),
