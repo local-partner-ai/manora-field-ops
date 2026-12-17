@@ -136,9 +136,9 @@ function renderTop(){
 }
 function renderTabs(){
  const r=route().name;
- const t=[['today','Today','home'],['projects','Projects','folder'],['capture','Capture','plus'],['reports','Reports','doc'],can.insights()?['insights','Insights','chart']:['me','My hours','clock']];
+ const t=[['today','Today','home'],['projects','Projects','folder'],['reports','Reports','doc'],can.insights()?['insights','Insights','chart']:['me','My hours','clock']];
  $('#tabs').innerHTML=t.map(([h,l,i])=>h==='capture'?`<a href="#capture" class="cap" data-cap><span class="b">${ic(i)}</span><span>${l}</span></a>`:`<a href="#${h}" class="${r===h||(h==='projects'&&r==='project')||(h==='reports'&&r==='report')?'on':''}">${ic(i)}<span>${l}</span></a>`).join('');
- $('[data-cap]').onclick=e=>{e.preventDefault();captureSheet()};
+ paintFab();
 }
 
 /* ---------- nudges ---------- */
@@ -439,8 +439,25 @@ function vMe(){
 }
 
 /* ---------- CAPTURE ---------- */
+function capPid(){const r=route();const p=r.name==='project'&&proj(r.arg);return p&&p.status!=='Completed'&&myProjects().includes(p)?p.id:(myProjects().find(p=>p.id==='p1')||myProjects().find(p=>p.status!=='Completed')||{}).id}
+function nextPiece(p){const c=p&&p.cargo.find(c=>!/Discharged|Shipped|Delivered/.test(c.status));return c||null}
+function paintFab(){let f=$('#fab');if(!f){f=document.createElement('button');f.id='fab';f.setAttribute('aria-label','Capture');f.innerHTML=ic('plus');f.onclick=()=>{haptic();$('#dial')?closeDial():openDial()};document.body.appendChild(f);addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#dial'))closeDial()})}if($('#dial'))closeDial();f.hidden=!capPid()}
+function closeDial(){const d=$('#dial'),s=$('#scrim');$('#fab').classList.remove('open');if(d){d.classList.add('out');s.classList.add('out');setTimeout(()=>{d.remove();s.remove()},160)}}
+function openDial(){const p=proj(capPid());if(!p)return;$('#toast').classList.remove('on');$('#fab').classList.add('open');
+ const items=[['scan','Scan notes','scan'],['voice','Voice note','mic'],['quickLog','Quick log','pen'],['photo','Photo','camera']];
+ document.body.insertAdjacentHTML('beforeend',`<div id="scrim"></div><div id="dial" role="menu"><div class="to">Filing to ${p.status==='Discharging'||p.id==='p1'?"today's job":'this job'}<b>${esc(p.ref)} · ${esc(p.name.split(' — ')[0])}</b></div>${items.map(([a,l,i],k)=>`<button role="menuitem" data-d="${a}" style="--k:${items.length-k}">${esc(l)}<span class="i">${ic(i)}</span></button>`).join('')}</div>`);
+ $('#scrim').onclick=closeDial;$('#dial').querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{closeDial();ACT[b.dataset.d]()});
+}
+const QL=[[0,'Lift started',p=>p?p.id+' · '+p.wt+' t':'Lift commenced'],[1,'Set down',p=>p?p.id+' · on SPMT':'Piece landed'],[4,'Weather hold','Lifting suspended'],[5,'Hold lifted','Operations resumed'],[3,'Lashing done',p=>p?p.id+' · next piece':'Next piece'],[7,'Toolbox talk','Crew briefed']];
+function quickLogSheet(){const pid=capPid(),p=proj(pid),pc=nextPiece(p);
+ sheet(sheetHead('Quick log','One tap logs it at the current time · '+p.ref)+`<div class="qlg">${QL.map(([t,l,s],k)=>`<button data-q="${k}">${esc(l)}<small>${esc(typeof s==='function'?s(pc):s)}</small></button>`).join('')}</div>
+ <button class="btn line block" data-q="x" style="margin-top:12px">${ic('pen')} Write something else</button>`,
+ pane=>pane.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{if(b.dataset.q==='x'){logEntrySheet();return}
+  const [t,l]=QL[b.dataset.q];const [k,tx]=TEMPL[t];const piece=tx.includes('{p}')&&pc?pc.id:'';const hm=nowHM();
+  b.classList.add('hit');setTimeout(()=>{addLog(pid,hm,k,tx.replace('{p}',piece||'piece').replace('{w}','14'),piece);closeSheet();render();toast('Logged '+hm+' · '+(piece?piece+' ':'')+l.toLowerCase()+' · synced');$('#toast').classList.add('top')},180)}));
+}
 function projSelect(id='cap-p'){return `<label class="f">Project<select id="${id}">${myProjects().filter(p=>p.status!=='Completed').map(p=>`<option value="${p.id}" ${p.id===curPid()?'selected':''}>${esc(p.ref)} · ${esc(p.name)}</option>`).join('')}</select></label>`}
-function curPid(){const r=route();return r.name==='project'&&proj(r.arg)?r.arg:'p1'}
+function curPid(){return capPid()||'p1'}
 function captureSheet(){
  sheet(sheetHead('Capture','Everything is timestamped and filed to the job')+`<div class="quick" style="grid-template-columns:repeat(2,minmax(0,1fr))">
  <button data-c="logEntry" style="min-height:100px">${ic('pen')}Log entry</button><button data-c="photo" style="min-height:100px">${ic('camera')}Photo</button><button data-c="voice" style="min-height:100px">${ic('mic')}Voice note</button><button data-c="scan" style="min-height:100px">${ic('scan')}Scan handwritten notes</button></div>
@@ -709,7 +726,7 @@ function xlsOps(){const wb=XLSX.utils.book_new();
 /* ---------- actions ---------- */
 const ACT={
  genTonight:()=>{const r=newReport('p1','DAR');haptic();location.hash='#report-'+r.id;toast('Tonight\'s report is ready to review')},
- bell:bellSheet,logEntry:logEntrySheet,photo:photoSheet,voice:voiceSheet,scan:scanSheet,
+ bell:bellSheet,logEntry:logEntrySheet,quickLog:quickLogSheet,photo:photoSheet,voice:voiceSheet,scan:scanSheet,
  signInQuick:()=>signInSheet(curPid()),newReportQuick:()=>newReportSheet(curPid()),
  gotoLog:()=>{ptab='log';location.hash='#project-p1';render()},
  ptab:k=>{ptab=k;render()},phGroup:v=>{phGroup=v==='1';render()},pfilter:f=>{pfilter=f;render()},

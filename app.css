@@ -43,12 +43,11 @@ img{max-width:100%;display:block}
 .who .r b{display:block;font-size:14px}
 
 #view{padding:16px 16px calc(96px + var(--sb));max-width:760px;margin:0 auto}
-#tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding:6px 4px calc(6px + var(--sb))}
+#tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding:6px 4px calc(6px + var(--sb))}
 #tabs a{display:grid;justify-items:center;gap:2px;font-size:11.5px;font-weight:600;color:var(--mute);text-decoration:none;padding:4px 0;min-height:48px}
 #tabs a svg{width:24px;height:24px}
 #tabs a.on{color:var(--navy)}
 #tabs a.on svg{color:var(--orange)}
-#tabs a.cap{position:relative}
 #tabs a.cap span.b{width:54px;height:54px;border-radius:18px;background:var(--orange);color:#fff;display:grid;place-items:center;margin-top:-22px;box-shadow:0 6px 16px rgba(1,112,142,.35)}
 #tabs a.cap svg{color:#fff;width:28px;height:28px}
 
@@ -287,3 +286,28 @@ canvas.sigpad{width:100%;height:160px;background:#fff;border:1.5px dashed #b6c4d
 /* photo groups in report */
 .paper .pgh{font-weight:700;font-size:11.5px;color:var(--navy);margin:8px 0 4px}
 .paper .pgh:first-of-type{margin-top:0}
+
+/* floating capture button */
+#fab{position:fixed;right:max(18px,calc(var(--sr,0px) + 18px));bottom:calc(84px + var(--sb));width:62px;height:62px;border-radius:20px;background:var(--orange);color:#fff;display:grid;place-items:center;box-shadow:0 10px 24px rgba(1,112,142,.45);z-index:45;border:0;padding:0;cursor:pointer;transition:background .2s,transform .12s;-webkit-tap-highlight-color:transparent}
+#fab[hidden]{display:none}
+#fab:active{transform:scale(.93)}
+#fab svg{width:30px;height:30px;transition:transform .2s}
+#fab.open{background:var(--navy)}#fab.open svg{transform:rotate(45deg)}
+#scrim{position:fixed;inset:0;background:rgba(8,20,35,.55);z-index:44;animation:fin .16s}
+#dial{position:fixed;right:18px;bottom:calc(158px + var(--sb));z-index:46;display:grid;gap:12px;justify-items:end;max-width:calc(100vw - 36px)}
+#dial .to{background:#fff;border-radius:14px;padding:10px 14px;font-size:13px;color:var(--mute);box-shadow:0 6px 18px rgba(0,0,0,.2);animation:dup .18s both}
+#dial .to b{display:block;color:var(--navy);font-size:15px}
+#dial button{display:flex;align-items:center;gap:12px;border:0;background:#fff;border-radius:999px;padding:8px 8px 8px 18px;font:600 16px Barlow,sans-serif;color:var(--navy);box-shadow:0 6px 18px rgba(0,0,0,.2);white-space:nowrap;cursor:pointer;animation:dup .18s both;animation-delay:calc(var(--k) * 25ms)}
+#dial button .i{width:44px;height:44px;border-radius:50%;background:#e6f1f5;display:grid;place-items:center;color:var(--orange);flex:none}
+#dial button .i svg{width:22px;height:22px}
+#dial.out,#scrim.out{opacity:0;transition:opacity .15s}
+@keyframes dup{from{opacity:0;transform:translateY(10px) scale(.96)}}
+@keyframes fin{from{opacity:0}}
+.qlg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:4px}
+.qlg button{border:0;background:#fff;border-radius:14px;padding:14px 12px;text-align:left;font:600 15px Barlow,sans-serif;color:var(--navy);min-height:72px;box-shadow:0 1px 2px rgba(15,28,43,.08);border:1px solid var(--line);cursor:pointer;transition:transform .1s}
+.qlg button:active{transform:scale(.97)}
+.qlg button small{display:block;font-weight:500;color:var(--mute);font-size:12.5px;margin-top:3px}
+.qlg button.hit{outline:3px solid var(--orange);background:#e6f1f5}
+#toast{bottom:calc(158px + var(--sb))}
+#view{padding-bottom:calc(110px + var(--sb))}
+@media(min-width:900px){#fab{bottom:28px;right:28px}#dial{bottom:102px;right:28px}#toast{bottom:28px}#view{padding-bottom:110px}}
