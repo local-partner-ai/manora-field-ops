@@ -319,3 +319,8 @@ input[type=time]::-webkit-datetime-edit,input[type=date]::-webkit-datetime-edit{
 label.f input,label.f select{height:46px}
 .f2>label.f{min-width:0}
 .entry input[type=time]{flex:none;height:38px;background:#fff}
+.paper table.pers td:nth-child(3){font-size:.92em;color:#3c4a59}
+.paper table.pers{font-size:.9em;table-layout:auto}
+.paper table.pers td,.paper table.pers th{padding:4px 3px}
+.paper table.pers td:nth-child(n+4),.paper table.pers th:nth-child(n+4){white-space:nowrap}
+.paper table.pers td:nth-child(3){font-size:.95em}

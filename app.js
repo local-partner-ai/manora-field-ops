@@ -8,6 +8,9 @@ const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const today=()=>S0.dayKey(0);
 const nowHM=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
 const hm=iso=>iso.slice(11,16);
+const nowLocal=()=>{const d=new Date();return today()+'T'+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())};
+const TZ=(()=>{try{return new Intl.DateTimeFormat('en-US',{timeZoneName:'short'}).formatToParts(new Date()).find(x=>x.type==='timeZoneName').value}catch(e){return ''}})();
+const stamp=iso=>iso?fmtShort(iso.slice(0,10))+', '+iso.slice(11,iso.length>=19?19:16)+(TZ?' '+TZ:''):'—';
 const dayOf=iso=>iso.slice(0,10);
 const parseLocal=iso=>{const [d,t='00:00']=iso.split('T');const [y,m,dd]=d.split('-').map(Number);const [h,mi]=t.split(':').map(Number);return new Date(y,m-1,dd,h,mi)};
 const fmtDay=k=>{const d=parseLocal(k);const t=today();if(k===t)return 'Today';if(k===S0.dayKey(-1))return 'Yesterday';if(k===S0.dayKey(1))return 'Tomorrow';return d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})};
@@ -340,7 +343,7 @@ function vReports(){
 
 const SURVEY_ITEMS=[['Hatch covers & coamings','Satisfactory',''],['Tank top / deck condition','Satisfactory','Dunnage laid as per plan'],['Lashing points & D-rings','Satisfactory','Certificates sighted'],['Cargo gear certificates','Satisfactory','Cranes 1 & 2 valid'],['Stability booklet & lifting plan','Satisfactory','Rev. C on board'],['Cargo condition on arrival','Satisfactory','No visible damage'],['Seafastening welds','Noted','Removed by shore welders, ground flush']];
 function newReport(pid,type){
- const id=uid('r');const r={id,pid,type,day:today(),status:'Draft',by:U().id,remarks:type==='DAR'?'':'Vessel found in good order and fit to receive / discharge the intended cargo.',survey:type==='VSR'?structuredClone(SURVEY_ITEMS):null,signed:null,photos:null};
+ const id=uid('r');const r={id,pid,type,day:today(),status:'Draft',by:U().id,preparedAt:nowLocal(),remarks:type==='DAR'?'':'Vessel found in good order and fit to receive / discharge the intended cargo.',survey:type==='VSR'?structuredClone(SURVEY_ITEMS):null,signed:null,photos:null};
  st.reports.push(r);touch();return r;
 }
 function reportData(r){
@@ -366,13 +369,13 @@ function paperHTML(r){
  const sigCell=(img,name,role)=>`<div><div class="sl">${img?`<img src="${img}" alt="Signature">`:''}</div><b>${esc(name||'')}</b><span>${role}</span></div>`;
  const sigBlock=`<div class="sig">${sigCell(r.signed?.img,r.signed?.name,'For Manora Logistics')}${sigCell(r.signed?.wimg,r.signed?.witness,'Witnessed by (vessel)')}</div>`;
  const head=`<div class="ph"><div class="logo">${MARK()}<span>MANORA<small>LOGISTICS</small></span></div><div class="dt">${esc(RT[r.type].toUpperCase())}<small>${esc(p.ref)} · ${fmtShort(r.day)}</small></div></div><div class="stripe"></div>`;
- const projKV=`<h4>PROJECT</h4><table class="kv"><tr><td>Project</td><td>${esc(p.name)}</td></tr><tr><td>Client</td><td>${esc(p.client)}</td></tr><tr><td>Location</td><td>${esc(p.berth)}, ${esc(p.port)}</td></tr><tr><td>Vessel</td><td>${esc(v.name)} (${esc(v.type)}, IMO ${esc(v.imo)})</td></tr><tr><td>Prepared by</td><td>${esc(userById(r.by).name)}</td></tr></table>`;
+ const projKV=`<h4>PROJECT</h4><table class="kv"><tr><td>Project</td><td>${esc(p.name)}</td></tr><tr><td>Client</td><td>${esc(p.client)}</td></tr><tr><td>Location</td><td>${esc(p.berth)}, ${esc(p.port)}</td></tr><tr><td>Vessel</td><td>${esc(v.name)} (${esc(v.type)}, IMO ${esc(v.imo)})</td></tr><tr><td>Prepared by</td><td>${esc(userById(r.by).name)}</td></tr><tr><td>Prepared</td><td>${esc(stamp(r.preparedAt||r.sentAt))}</td></tr>${r.signed?.at?`<tr><td>Signed</td><td>${esc(stamp(r.signed.at))}</td></tr>`:''}</table>`;
  let body='';
  if(r.type==='DAR'){
   body=`${projKV}<h4>SUMMARY</h4><p style="margin:0">${esc(d.summary)}</p>
   <h4>ACTIVITY LOG</h4><table class="nw"><tr><th style="width:52px">Time</th><th>Activity</th></tr>${d.logs.map(l=>`<tr><td><b>${hm(l.t)}</b></td><td>${esc(l.text)}</td></tr>`).join('')||'<tr><td colspan=2>No entries.</td></tr>'}</table>
   <h4>CARGO STATUS</h4><table class="nw"><tr><th>Piece</th><th>Description</th><th>Weight</th><th>Status</th></tr>${p.cargo.map(c=>`<tr><td>${esc(c.id)}</td><td>${esc(c.desc)}</td><td>${c.wt} t</td><td>${esc(c.status)}</td></tr>`).join('')}</table>
-  <h4>PERSONNEL</h4><table><tr><th>Name</th><th>Role</th><th>In</th><th>Out</th><th>Hrs</th></tr>${d.crew.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.role)}</td><td class="n">${c.in}</td><td class="n">${c.out}</td><td>${c.h.toFixed(1)}</td></tr>`).join('')||'<tr><td colspan=5>No sign-ins.</td></tr>'}</table>`;
+  <h4>PERSONNEL</h4><table class="pers"><tr><th>Name</th><th>Role</th><th>Company</th><th>In</th><th>Out</th><th>Hrs</th></tr>${d.crew.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.role)}</td><td>${esc(c.company||'')}</td><td class="n">${c.in}</td><td class="n">${c.out}</td><td>${c.h.toFixed(1)}</td></tr>`).join('')||'<tr><td colspan=6>No sign-ins.</td></tr>'}</table>`;
  }else{
   body=`${projKV}<h4>VESSEL PARTICULARS</h4><table class="kv">${[['Name',v.name],['Type',v.type],['IMO',v.imo],['Flag',v.flag],['Built',v.built],['LOA / Beam',v.loa+' / '+v.beam],['Draft',v.draft],['DWT',v.dwt],['Cargo gear',v.cranes],['Master',v.master]].map(([k,x])=>`<tr><td>${k}</td><td>${esc(x)}</td></tr>`).join('')}</table>
   <h4>SURVEY FINDINGS</h4><table><tr><th>Item</th><th>Condition</th><th>Remarks</th></tr>${(r.survey||SURVEY_ITEMS).map(([a,b,c])=>`<tr><td>${esc(a)}</td><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join('')}</table>`;
@@ -631,7 +634,7 @@ function signSheet(id){
  <label class="f" style="margin-top:14px">Witnessed by<input id="sg-w" value="${esc(v.master)} (Master)"></label><div class="row sb xs mute" style="font-weight:600;margin-bottom:4px"><span>Witness signature (optional)</span><button class="btn ghost" id="sg-c2" style="min-height:30px;padding:0 10px">Clear</button></div><canvas class="sigpad" id="sg2"></canvas>
  <button class="btn or block" id="sg-go" style="margin-top:14px">${ic('sign')} Sign report</button>`,
  pane=>{const a=sigPad(pane.querySelector('#sg1')),b=sigPad(pane.querySelector('#sg2'));pane.querySelector('#sg-c1').onclick=a.clear;pane.querySelector('#sg-c2').onclick=b.clear;
-  pane.querySelector('#sg-go').onclick=()=>{if(!a.used()){toast('Draw your signature first','alert');return}r.signed={name:pane.querySelector('#sg-n').value,witness:pane.querySelector('#sg-w').value,img:a.data(),wimg:b.used()?b.data():null};touch();closeSheet();render();toast('Report signed')}});
+  pane.querySelector('#sg-go').onclick=()=>{if(!a.used()){toast('Draw your signature first','alert');return}r.signed={name:pane.querySelector('#sg-n').value,witness:pane.querySelector('#sg-w').value,img:a.data(),wimg:b.used()?b.data():null,at:nowLocal()};touch();closeSheet();render();toast('Report signed')}});
 }
 function sendSheet(id){
  const r=st.reports.find(x=>x.id===id);const p=proj(r.pid);
@@ -657,11 +660,11 @@ async function logoPNG(){if(logoData)return logoData;try{const b=await (await fe
 async function buildPDF(r){
  const {jsPDF}=window.jspdf;const doc=new jsPDF({unit:'mm',format:'a4'});
  const d=reportData(r),{p,v}=d;const W=210,M=14;let y=0;
- const NAVY=[14,58,102],OR=[217,211,172],GREY=[91,107,125];const LOGO=await logoPNG();
+ const printed=stamp(nowLocal());const NAVY=[14,58,102],OR=[217,211,172],GREY=[91,107,125];const LOGO=await logoPNG();
  const header=()=>{doc.setFillColor(...NAVY);doc.rect(0,0,W,26,'F');doc.setFillColor(...OR);doc.rect(0,26,W,1.6,'F');
   if(LOGO)doc.addImage(LOGO,'PNG',M,3,22.7,20);else{doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(20);doc.text('MANORA',M,15)}
   doc.setTextColor(255);doc.setFontSize(13);doc.text(RT[r.type].toUpperCase(),W-M,13,{align:'right'});doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(170,193,218);doc.text(`${p.ref}  ·  ${fmtShort(r.day)}`,W-M,19,{align:'right'});y=36};
- const footer=()=>{const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setDrawColor(220);doc.line(M,284,W-M,284);doc.setFontSize(7.5);doc.setTextColor(...GREY);doc.setFont('helvetica','normal');doc.text(S0.OFFICES.map(o=>o.name+', '+o.city).join('   |   '),M,289);doc.text(`Page ${i} of ${n}`,W-M,289,{align:'right'})}};
+ const footer=()=>{const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setDrawColor(220);doc.line(M,284,W-M,284);doc.setFontSize(7.5);doc.setTextColor(...GREY);doc.setFont('helvetica','normal');doc.text(S0.OFFICES.map(o=>o.name+', '+o.city).join('   |   '),M,289);doc.text(`Page ${i} of ${n}`,W-M,289,{align:'right'});doc.text(`Printed ${printed}`,W-M,293,{align:'right'})}};
  const need=h=>{if(y+h>278){doc.addPage();header()}};
  const H=t=>{need(14);doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(...NAVY);doc.text(t,M,y,{charSpace:.6});doc.setDrawColor(...NAVY);doc.setLineWidth(.4);doc.line(M,y+1.6,W-M,y+1.6);y+=7};
  const clean=s=>String(s).replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"').replace(/\u2013/g,'-');
@@ -671,7 +674,7 @@ async function buildPDF(r){
    row.forEach((c,i)=>{doc.setFont('helvetica',(opt.kv&&i===0)||(opt.bold===i)?'bold':'normal');doc.setTextColor(opt.kv&&i===0?110:30);doc.text(lines[i],x,y);x+=widths[i]});y+=h-1;doc.setDrawColor(227,232,238);doc.setLineWidth(.2);doc.line(M,y-2.6,W-M,y-2.6);y+=1.2}
   y+=3};
  header();
- H('PROJECT');table([{w:45},{w:137}],[['Project',p.name],['Client',p.client],['Location',p.berth+', '+p.port],['Vessel',`${v.name} (${v.type}, IMO ${v.imo})`],['Prepared by',userById(r.by).name]],{kv:true});
+ H('PROJECT');table([{w:45},{w:137}],[['Project',p.name],['Client',p.client],['Location',p.berth+', '+p.port],['Vessel',`${v.name} (${v.type}, IMO ${v.imo})`],['Prepared by',userById(r.by).name],['Prepared',stamp(r.preparedAt||r.sentAt)],...(r.signed?.at?[['Signed',stamp(r.signed.at)]]:[])],{kv:true});
  if(r.type==='DAR'){
   H('SUMMARY');doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(30);const sl=doc.splitTextToSize(clean(d.summary),W-2*M);need(sl.length*4.5);doc.text(sl,M,y);y+=sl.length*4.5+4;
   H('ACTIVITY LOG');table([{h:'Time',w:18},{h:'Activity',w:164}],d.logs.map(l=>[hm(l.t),l.text]),{bold:0});
@@ -715,7 +718,7 @@ function xlsProject(pid){const p=proj(pid);const wb=XLSX.utils.book_new();
  writeBook(wb,`${p.ref}_field-log.xlsx`)}
 function xlsCrew(pid){const p=proj(pid);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,sheetFrom(crewRows(pid),[11,20,22,24,10,10,8,18]),'Crew hours');writeBook(wb,`${p.ref}_crew-hours.xlsx`)}
 function xlsReport(id){const r=st.reports.find(x=>x.id===id);const p=proj(r.pid);const wb=XLSX.utils.book_new();
- XLSX.utils.book_append_sheet(wb,sheetFrom(logRows(p.id,r.day),[11,7,10,9,70,18,22]),'Activity log');XLSX.utils.book_append_sheet(wb,sheetFrom(crewRows(p.id,r.day),[11,20,22,24,10,10,8,18]),'Personnel');XLSX.utils.book_append_sheet(wb,sheetFrom(cargoRows(p),[10,34,18,10,14]),'Cargo');
+ XLSX.utils.book_append_sheet(wb,sheetFrom([{Field:'Report',Value:RT[r.type]},{Field:'Reference',Value:p.ref},{Field:'Report date',Value:r.day},{Field:'Prepared by',Value:userById(r.by).name},{Field:'Prepared',Value:stamp(r.preparedAt||r.sentAt)},...(r.signed?.at?[{Field:'Signed',Value:stamp(r.signed.at)}]:[]),{Field:'Exported',Value:stamp(nowLocal())}],[14,40]),'Report');XLSX.utils.book_append_sheet(wb,sheetFrom(logRows(p.id,r.day),[11,7,10,9,70,18,22]),'Activity log');XLSX.utils.book_append_sheet(wb,sheetFrom(crewRows(p.id,r.day),[11,20,22,24,10,10,8,18]),'Personnel');XLSX.utils.book_append_sheet(wb,sheetFrom(cargoRows(p),[10,34,18,10,14]),'Cargo');
  writeBook(wb,`${p.ref}_${r.type}_${r.day}.xlsx`)}
 function xlsOps(){const wb=XLSX.utils.book_new();
  XLSX.utils.book_append_sheet(wb,sheetFrom(st.history.map(h=>({Reference:h.ref,Port:h.port,'Vessel type':h.vtype,Cargo:h.cargo,Pieces:h.pieces,'Tonnes':h.tons,'Days alongside':h.days})),[14,14,18,22,8,10,14]),'Jobs');

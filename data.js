@@ -135,8 +135,8 @@ const PHOTOS=[
 ];
 
 const REPORTS=[
- {id:'r1',pid:'p4',type:'VSR',day:dayKey(-14),status:'Sent',by:'u-jens',sentAt:at(-13,'08:10'),sentTo:'pe@hhs.example',signed:{name:'Jens Verhoeven',witness:'Capt. A. Novak (Master)',img:null}},
- {id:'r2',pid:'p1',type:'DAR',day:dayKey(-1),status:'Sent',by:'u-marcus',sentAt:at(-1,'21:40'),sentTo:'logistics@gulfwind.example',signed:{name:'Marcus Tate',witness:'Capt. R. de Vries (Master)',img:null}}
+ {id:'r1',pid:'p4',type:'VSR',day:dayKey(-14),status:'Sent',by:'u-jens',preparedAt:at(-14,'17:42:18'),sentAt:at(-13,'08:10'),sentTo:'pe@hhs.example',signed:{name:'Jens Verhoeven',witness:'Capt. A. Novak (Master)',img:null,at:at(-14,'18:05:02')}},
+ {id:'r2',pid:'p1',type:'DAR',day:dayKey(-1),status:'Sent',by:'u-marcus',preparedAt:at(-1,'20:58:41'),sentAt:at(-1,'21:40'),sentTo:'logistics@gulfwind.example',signed:{name:'Marcus Tate',witness:'Capt. R. de Vries (Master)',img:null,at:at(-1,'21:22:10')}}
 ];
 
 /* history of finished jobs, used by the ops insights and quote helper */
