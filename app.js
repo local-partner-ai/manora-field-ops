@@ -55,23 +55,32 @@ const ic=(n,cls='')=>`<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke
 const MARK=(fill='#fff')=>'<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 0 47 46.5"><path fill="'+fill+'" d="M159.64,151.88a22.78,22.78,0,0,1-30.57-7.19c6.44-9.41,15.25-21.61,17.74-21.72,3.83-.18-3.43,12.31,1.6,14.58,4.72,2.13,5.15-4.44,10.84-4.09,4.82,0.3,2.62,10.83.39,18.42m-34.19-21.71A22.77,22.77,0,1,1,166,146.35a42.65,42.65,0,0,0,2.15-13.25c0.16-12.43-3.63-9.25-10-10-5.06-.57,6.22-11.2-4.62-10.59-9.16.51-21.77,11.5-28.11,17.61" transform="translate(-103.67 -109.43)"/></svg>';
 const dbx='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#0061fe" d="M6 2l6 3.8L6 9.6 0 5.8zM18 2l6 3.8-6 3.8-6-3.8zM0 13.4l6-3.8 6 3.8-6 3.8zM18 9.6l6 3.8-6 3.8-6-3.8zM6 18.4l6-3.8 6 3.8-6 3.8z"/></svg>';
 
+/* ---------- cargo milestones (per piece, per trip) ---------- */
+const MS=[['staged','In storage'],['handover','Handover to Manora'],['loaded','Loaded on barge'],['lashed','Lashed & secured'],['departed','Barge departed'],['arrived','Barge arrived'],['unlashed','Un-lashed'],['discharged','Discharged from barge'],['delivered','Handover to receiver']];
+const hasMs=p=>!!(p&&p.trips);
+const msLast=(c,day)=>{let k=-1;MS.forEach(([m],i)=>{const t=c.ms&&c.ms[m];if(t&&(!day||dayOf(t)<=day))k=i});return k};
+const phaseKey=p=>p.phase==='Discharge'?'discharged':'loaded';
+const phaseWord=p=>p.phase==='Discharge'?'discharged':'loaded';
+function msNormalize(p){if(!hasMs(p))return;p.cargo.forEach(c=>{c.ms=c.ms||{};const i=msLast(c);c.status=i>=0?MS[i][1]:'Planned'});p.progress=Math.round(p.cargo.reduce((s,c)=>s+(msLast(c)+1),0)/(p.cargo.length*MS.length)*100)}
+function setMs(p,c,key,iso){c.ms=c.ms||{};if(!c.ms[key])c.ms[key]=iso;msNormalize(p)}
+const LIFT=[['hookon','Hook on'],['floated','Floated'],['landed','Landed'],['hookoff','Hook off']];
+
 /* ---------- state ---------- */
 const KEY='manora-fieldops-v2';
-const seed=()=>({v:1,seededOn:today(),role:'director',active:'p1',
+const seed=()=>{const s={v:2,seededOn:today(),role:'director',active:'p1',
   projects:structuredClone(S0.PROJECTS),vessels:structuredClone(S0.VESSELS),logs:structuredClone(S0.LOGS),crew:structuredClone(S0.CREW),
   signins:structuredClone(S0.SIGNINS),objectives:structuredClone(S0.OBJECTIVES),photos:structuredClone(S0.PHOTOS),reports:structuredClone(S0.REPORTS),
-  history:structuredClone(S0.HISTORY),nudged:{},dropboxAt:new Date(Date.now()-4*60000).toISOString()});
+  history:structuredClone(S0.HISTORY),nudged:{},dropboxAt:new Date(Date.now()-4*60000).toISOString()};s.projects.forEach(msNormalize);return s};
 let st;
 try{st=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(!st||st.v!==1)st=seed();
+if(!st||st.v!==2)st=seed();
 // keep the demo "live": if opened on a later day, re-seed so the live job is always today
 if(st.seededOn!==today()){
  // shift every date forward so the live job is always "today"
  const delta=Math.round((parseLocal(today())-parseLocal(st.seededOn))/864e5);
  const sh=v=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}/.test(v))return v;const d=parseLocal(v.slice(0,10));d.setDate(d.getDate()+delta);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+v.slice(10)};
- st.logs.forEach(l=>l.t=sh(l.t));st.signins.forEach(x=>{x.in=sh(x.in);x.out=x.out&&sh(x.out)});st.photos.forEach(x=>{x.stamp=x.stamp||null;x.t=sh(x.t)});
- st.reports.forEach(r=>{r.day=sh(r.day);if(r.sentAt)r.sentAt=sh(r.sentAt)});st.objectives.forEach(o=>{o.day=sh(o.day);if(o.day===today()&&delta>0)o.done=o.id==='o1'?true:o.done});
- st.projects.forEach(p=>{p.start=sh(p.start);p.end=sh(p.end)});st.history.forEach(()=>0);st.seededOn=today();st.nudged={};
+ const walk=o=>{if(Array.isArray(o)){o.forEach((v,i)=>{if(typeof v==='string')o[i]=sh(v);else if(v&&typeof v==='object'&&!(typeof v==='string'))walk(v)})}else if(o&&typeof o==='object'){for(const k in o){if(k==='seededOn'||k==='dropboxAt'||k==='img'||k==='wimg')continue;const v=o[k];if(typeof v==='string')o[k]=sh(v);else if(v&&typeof v==='object')walk(v)}}};
+ walk(st);st.objectives.forEach(o=>{if(o.day===today()&&delta>0)o.done=o.id==='o1'?true:o.done});st.seededOn=today();st.nudged={};
  try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}
 }
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){toast('Storage is full on this device')}};
@@ -218,10 +227,17 @@ function tonightCard(p,r){
 }
 function byPiece(list,p){const order=[...p.cargo.map(c=>c.id),''];const g={};list.forEach(x=>(g[x.piece||'']??=[]).push(x));return order.filter(k=>g[k]).map(k=>({k,label:k?k+' · '+(p.cargo.find(c=>c.id===k)?.desc||''):'General / site',items:g[k]}))}
 let phGroup=true;
+function msRow(p,c,i){const k=msLast(c);const t=k>=0?c.ms[MS[k][0]]:'';
+ return `<li class="msr"><div class="body"><div class="row sb" style="gap:8px"><b>${esc(c.id)} <span class="xs mute" style="font-weight:500">${esc(c.desc)} · ${c.wt} t</span></b><button class="chip ${k>=MS.findIndex(m=>m[0]===phaseKey(p))?'ok':''}" style="border:0;cursor:pointer" data-act="cargoStatus" data-arg="${p.id}:${i}">${esc(c.status)}</button></div>
+ <div class="msbar" aria-label="${k+1} of ${MS.length} milestones">${MS.map((m,j)=>`<i class="${j<=k?'on':''}" title="${esc(m[1])}"></i>`).join('')}</div><div class="xs mute">${t?esc(MS[k][1])+' · '+fmtDay(dayOf(t))+' '+hm(t):'Not started'}</div></div></li>`}
+const dm=iso=>parseLocal(iso.slice(0,10)).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+function tripsCard(p){const done=p.trips.filter(t=>t.done).length;
+ return `<div class="card"><div class="row sb"><h3 style="margin:0">Trips · ${done} of ${p.tripsTotal} complete</h3><span class="chip">${esc(p.phase)}</span></div><div class="bar" style="margin:10px 0 6px"><i style="width:${Math.round(done/p.tripsTotal*100)}%"></i></div>
+ <ul class="list">${[...p.trips].reverse().map(t=>`<li><span class="t" style="width:auto;min-width:54px">Trip ${t.no}</span><div class="body"><b>${t.done?'Delivered':t.dep?'Under way':'At load port'} · ${t.pcs} pieces</b><div class="xs mute">${[t.loadArr&&'At load port '+dm(t.loadArr),t.dep&&'departed '+dm(t.dep),t.arr&&'arrived '+dm(t.arr),t.done&&'handed over '+dm(t.done)].filter(Boolean).join(' · ')}</div></div></li>`).join('')}</ul></div>`}
 function vToday(){
  const u=U(),p=liveProject(),v=vessel(p.vessel);
  const logs=st.logs.filter(l=>l.pid===p.id&&dayOf(l.t)===today()).sort((a,b)=>b.t.localeCompare(a.t));
- const lifts=st.logs.filter(l=>l.pid===p.id&&/set down|landed/i.test(l.text)).length;
+ const lifts=hasMs(p)?p.cargo.filter(c=>c.ms&&c.ms[phaseKey(p)]).length:st.logs.filter(l=>l.pid===p.id&&/set down|landed/i.test(l.text)).length;
  const objs=st.objectives.filter(o=>o.day===today()&&(can.allProjects()||o.pid==='p1'));
  const open=objs.filter(o=>!o.done).length;
  const n=nudges();const late=n.filter(x=>x.o&&x.late);
@@ -233,11 +249,11 @@ function vToday(){
  <h1 style="margin-bottom:14px">${greet}, ${esc(u.name.split(' ')[0])}</h1>
  ${late.length?`<div class="nudge">${ic('alert')}<div style="flex:1"><b>${late.length} objective${late.length>1?'s':''} past due</b><div class="sm">${esc(late[0].o.text)} · due ${late[0].o.due}</div></div><button class="btn ghost" data-act="bell" style="min-height:38px;padding:0 12px">View</button></div>`:''}
  ${pend.length?`<a class="nudge" href="#report-${pend[0].id}" style="text-decoration:none;color:inherit;background:#eef4fb;border-color:#bcd3ea">${ic('doc')}<div style="flex:1"><b>${pend.length} report${pend.length>1?'s':''} waiting on you</b><div class="sm">${esc(RT[pend[0].type])} · ${esc(proj(pend[0].pid).ref)} · ${pend[0].status==='Submitted'?'needs approval':'ready to send'}</div></div>${ic('chev')}</a>`:''}
- <a class="hero" href="#project-p1" style="display:block;text-decoration:none;background-image:linear-gradient(180deg,rgba(14,58,102,.55),rgba(14,58,102,.9)),url(photos/p1-lift.jpg)">
+ <a class="hero" href="#project-p1" style="display:block;text-decoration:none;background-image:linear-gradient(180deg,rgba(14,58,102,.55),rgba(14,58,102,.9)),url(photos/p1-ac-lift.jpg);background-position:center 30%">
   <div class="row sb"><span class="chip dark">● Live job</span><span class="mute xs">${esc(p.ref)}</span></div>
   <h2 style="margin-top:10px;font-size:26px">${esc(p.name)}</h2>
-  <div class="mute sm">${esc(v.name)} · ${esc(p.berth)}, ${esc(p.port)}</div>
-  <div class="kpis"><div class="kpi"><b>${crewOnSite(p.id).length}</b><span>Crew on site</span></div><div class="kpi"><b>${lifts}/${p.cargo.length}</b><span>Pieces ashore</span></div><div class="kpi"><b>${open}</b><span>To-dos open</span></div></div>
+  <div class="mute sm">${p.trip?`Trip ${p.trip} of ${p.tripsTotal} · ${esc(p.phase)} · `:''}${esc(v.name)} · ${esc(p.berth)}, ${esc(p.port)}</div>
+  <div class="kpis"><div class="kpi"><b>${crewOnSite(p.id).length}</b><span>Crew on site</span></div><div class="kpi"><b>${lifts}/${p.cargo.length}</b><span>${hasMs(p)?'Pieces '+phaseWord(p):'Pieces ashore'}</span></div><div class="kpi"><b>${open}</b><span>To-dos open</span></div></div>
  </a>
  ${tonightCard(p,tr)}
  <div class="quick" style="margin-bottom:14px">
@@ -278,10 +294,10 @@ function vProject(id){
    <div><dt>Port</dt><dd>${esc(p.port)}</dd></div><div><dt>Berth</dt><dd>${esc(p.berth)}</dd></div>
    <div><dt>From</dt><dd>${esc(p.from)}</dd></div><div><dt>To</dt><dd>${esc(p.to)}</dd></div>
    <div><dt>Start</dt><dd>${fmtShort(p.start)}</dd></div><div><dt>End</dt><dd>${fmtShort(p.end)}</dd></div>
-   <div><dt>Lead</dt><dd>${esc(userById(p.lead).name)}</dd></div><div><dt>Office</dt><dd>${esc(p.office)}</dd></div></dl></div>
-   <div class="card"><div class="row sb"><h3 style="margin:0">${esc(v.name)}</h3><button class="btn ghost" data-act="vesselPick" data-arg="${p.id}" style="min-height:36px;padding:0 12px">Change</button></div><div class="xs mute" style="margin:2px 0 8px">${esc(v.type)} · IMO ${esc(v.imo)} · ${esc(v.flag)}</div>
+   <div><dt>Lead</dt><dd>${esc(userById(p.lead).name)}</dd></div><div><dt>Office</dt><dd>${esc(p.office)}</dd></div>${p.po?`<div><dt>Client PO</dt><dd>${esc(p.po)}</dd></div><div><dt>Contract</dt><dd>${esc(p.contract)}</dd></div>`:''}${p.tug?`<div><dt>Tug</dt><dd>${esc(p.tug)}</dd></div>`:''}</dl></div>
+   <div class="card"><div class="row sb"><h3 style="margin:0">${esc(v.name)}</h3><button class="btn ghost" data-act="vesselPick" data-arg="${p.id}" style="min-height:36px;padding:0 12px">Change</button></div><div class="xs mute" style="margin:2px 0 8px">${esc(v.type)}${v.imo&&v.imo!=='—'?' · IMO '+esc(v.imo):''} · ${esc(v.flag)}</div>
    <dl class="meta"><div><dt>Built</dt><dd>${v.built}</dd></div><div><dt>LOA</dt><dd>${esc(v.loa)}</dd></div><div><dt>Beam</dt><dd>${esc(v.beam)}</dd></div><div><dt>Draft</dt><dd>${esc(v.draft)}</dd></div><div><dt>DWT</dt><dd>${esc(v.dwt)}</dd></div><div><dt>Gear</dt><dd>${esc(v.cranes)}</dd></div><div><dt>Master</dt><dd>${esc(v.master)}</dd></div><div><dt>Deck</dt><dd>${esc(v.deck)}</dd></div></dl></div></div>
-   <div class="card"><h3>Cargo · ${p.cargo.length} pieces · ${p.cargo.reduce((a,c)=>a+c.wt,0).toLocaleString('en-US')} t</h3><ul class="list">${p.cargo.map((c,i)=>`<li><span class="t" style="width:64px;font-size:14px">${esc(c.id)}</span><div class="body"><b>${esc(c.desc)}</b><div class="xs mute">${esc(c.dims)} · ${c.wt} t</div></div><button class="chip ${/Discharged|Shipped|Delivered/.test(c.status)?'ok':''}" style="border:0;cursor:pointer" data-act="cargoStatus" data-arg="${p.id}:${i}">${esc(c.status)}</button></li>`).join('')}</ul></div>
+   <div class="card"><h3>Cargo${p.trip?' · trip '+p.trip:''} · ${p.cargo.length} pieces · ${p.cargo.reduce((a,c)=>a+c.wt,0).toLocaleString('en-US')} t</h3><ul class="list">${p.cargo.map((c,i)=>hasMs(p)?msRow(p,c,i):`<li><span class="t" style="width:64px;font-size:14px">${esc(c.id)}</span><div class="body"><b>${esc(c.desc)}</b><div class="xs mute">${esc(c.dims)} · ${c.wt} t</div></div><button class="chip ${/Discharged|Shipped|Delivered/.test(c.status)?'ok':''}" style="border:0;cursor:pointer" data-act="cargoStatus" data-arg="${p.id}:${i}">${esc(c.status)}</button></li>`).join('')}</ul>${hasMs(p)?'<p class="xs mute" style="margin:8px 0 0">Milestones fill in from the field log. Tap a status to record the next milestone now.</p>':''}</div>${hasMs(p)?tripsCard(p):''}
    <div class="card"><h3>Objectives · today</h3>${st.objectives.filter(o=>o.pid===p.id&&o.day===today()).map(objRow).join('')||'<div class="mute sm">None set for today.</div>'}</div>`;
  }
  if(ptab==='log'){
@@ -344,6 +360,7 @@ function vReports(){
 const SURVEY_ITEMS=[['Hatch covers & coamings','Satisfactory',''],['Tank top / deck condition','Satisfactory','Dunnage laid as per plan'],['Lashing points & D-rings','Satisfactory','Certificates sighted'],['Cargo gear certificates','Satisfactory','Cranes 1 & 2 valid'],['Stability booklet & lifting plan','Satisfactory','Rev. C on board'],['Cargo condition on arrival','Satisfactory','No visible damage'],['Seafastening welds','Noted','Removed by shore welders, ground flush']];
 function newReport(pid,type){
  const id=uid('r');const r={id,pid,type,day:today(),status:'Draft',by:U().id,preparedAt:nowLocal(),remarks:type==='DAR'?'':'Vessel found in good order and fit to receive / discharge the intended cargo.',survey:type==='VSR'?structuredClone(SURVEY_ITEMS):null,signed:null,photos:null};
+ if(type==='DAR'){const prev=st.reports.filter(x=>x.pid===pid&&x.type==='DAR'&&x.shift).sort((a,b)=>b.day.localeCompare(a.day))[0];if(prev)r.shift={start:'',end:'',fwd:prev.shift.fwd,aft:prev.shift.aft,gangs:prev.shift.gangs}}
  st.reports.push(r);touch();return r;
 }
 function reportData(r){
@@ -358,30 +375,51 @@ function reportData(r){
  let hold=0;let hs=null;for(const l of logs){if(/weather hold —|weather hold -|wind picking/i.test(l.text)&&!/lifted|resumed/i.test(l.text))hs=parseLocal(l.t);if(hs&&/lifted|resumed/i.test(l.text)){hold+=(parseLocal(l.t)-hs)/6e4;hs=null}}
  const mh=crew.reduce((a,c)=>a+c.h,0);
  const sum=[];
- if(lifts.length)sum.push(`${lifts.length} piece${lifts.length>1?'s':''} landed (${[...new Set(lifts.map(l=>l.piece).filter(Boolean))].join(', ')||'see log'})`);
+ const landedP=[...new Set(lifts.map(l=>l.piece).filter(Boolean))];
+ if(lifts.length)sum.push(`${landedP.length||lifts.length} piece${(landedP.length||lifts.length)>1?'s':''} ${hasMs(p)?phaseWord(p):'landed'} (${landedP.join(', ')||'see log'})`);
  if(hold)sum.push(`weather downtime ${Math.floor(hold/60)}h ${pad(Math.round(hold%60))}m`);
  sum.push(`${crew.length} crew on site, ${mh.toFixed(1)} man-hours`);
  sum.push(`${logs.length} log entries, ${photos.length} photos`);
- return {p,v,logs,photos:(r.photos?st.photos.filter(x=>r.photos.includes(x.id)):allPh).slice(0,9),crew,summary:sum.join(' · '),mh};
+ // shift header
+ const tms=[...logs.map(l=>hm(l.t)),...ss.map(s=>hm(s.in))].sort(),outs=[...logs.map(l=>hm(l.t)),...ss.filter(s=>s.out).map(s=>hm(s.out))].sort();
+ const sh={start:tms[0]||'',end:r.day<today()?(outs[outs.length-1]||''):'',fwd:'',aft:'',gangs:''};for(const [k,x] of Object.entries(r.shift||{}))if(x)sh[k]=x;
+ // operational totals by cargo type (as of the report day)
+ let totals=null,cargo=p.cargo.map(c=>({id:c.id,desc:c.desc,dims:c.dims,wt:c.wt,status:c.status,at:''}));
+ if(hasMs(p)){const key=phaseKey(p);const types=[...new Set(p.cargo.map(c=>c.type||'Other'))];
+  totals=types.map(t=>{const cs=p.cargo.filter(c=>(c.type||'Other')===t);const at=c=>c.ms&&c.ms[key]?dayOf(c.ms[key]):null;const prev=cs.filter(c=>at(c)&&at(c)<r.day).length,now=cs.filter(c=>at(c)===r.day).length;return {type:t,planned:cs.length,shift:now,prev,remaining:cs.length-prev-now}});
+  cargo=p.cargo.map(c=>{const k=msLast(c,r.day);const t=k>=0?c.ms[MS[k][0]]:'';return {id:c.id,desc:c.desc,dims:c.dims,wt:c.wt,status:k>=0?MS[k][1]:'Planned',at:t?(dayOf(t)===r.day?hm(t):fmtShort(dayOf(t)).slice(0,6)+' '+hm(t)):''}})}
+ const scope=r.scope??autoScope(p,r.day);
+ return {p,v,logs,photos:(r.photos?st.photos.filter(x=>r.photos.includes(x.id)):allPh).slice(0,9),crew,summary:sum.join(' · '),mh,shift:sh,totals,cargo,scope};
 }
+const vesselLine=(p,v)=>`${v.name} (${v.type}${v.imo&&v.imo!=='—'?', IMO '+v.imo:''})${p.tug?' · '+p.tug:''}`;
+function autoScope(p,day){
+ if(!hasMs(p))return '';const key=phaseKey(p);const verb=p.phase==='Discharge'?'Discharge':'Load';
+ const left=p.cargo.filter(c=>!(c.ms&&c.ms[key]&&dayOf(c.ms[key])<=day));const unl=p.cargo.filter(c=>c.ms&&c.ms[key]&&dayOf(c.ms[key])<=day&&!(c.ms.lashed&&dayOf(c.ms.lashed)<=day));
+ const out=[];if(unl.length&&p.phase!=='Discharge')out.push('Lash '+unl.map(c=>c.id).join(', '));
+ if(left.length)out.push(verb+' '+left.map(c=>c.id+(c.type==='EWP'&&p.phase!=='Discharge'?' (RoRo)':'')).join(', '));
+ if(!left.length&&p.phase!=='Discharge')out.push('Lash all pieces and complete final lashing check');
+ out.push(left.length>2?'Continue load-out per lifting plan':'Go/no-go meeting with tug master for departure to '+p.to);
+ return out.join('. ')+'.'}
 function paperHTML(r){
  const d=reportData(r),{p,v}=d;
  const sigCell=(img,name,role)=>`<div><div class="sl">${img?`<img src="${img}" alt="Signature">`:''}</div><b>${esc(name||'')}</b><span>${role}</span></div>`;
- const sigBlock=`<div class="sig">${sigCell(r.signed?.img,r.signed?.name,'For Manora Logistics')}${sigCell(r.signed?.wimg,r.signed?.witness,'Witnessed by (vessel)')}</div>`;
+ const sigBlock=`<div class="sig">${sigCell(r.signed?.img,r.signed?.name,'For Manora Logistics')}${sigCell(r.signed?.wimg,r.signed?.witness,p.tug?'Witnessed by (tug master)':'Witnessed by (vessel)')}</div>`;
  const head=`<div class="ph"><div class="logo">${MARK()}<span>MANORA<small>LOGISTICS</small></span></div><div class="dt">${esc(RT[r.type].toUpperCase())}<small>${esc(p.ref)} · ${fmtShort(r.day)}</small></div></div><div class="stripe"></div>`;
- const projKV=`<h4>PROJECT</h4><table class="kv"><tr><td>Project</td><td>${esc(p.name)}</td></tr><tr><td>Client</td><td>${esc(p.client)}</td></tr><tr><td>Location</td><td>${esc(p.berth)}, ${esc(p.port)}</td></tr><tr><td>Vessel</td><td>${esc(v.name)} (${esc(v.type)}, IMO ${esc(v.imo)})</td></tr><tr><td>Prepared by</td><td>${esc(userById(r.by).name)}</td></tr><tr><td>Prepared</td><td>${esc(stamp(r.preparedAt||r.sentAt))}</td></tr>${r.signed?.at?`<tr><td>Signed</td><td>${esc(stamp(r.signed.at))}</td></tr>`:''}</table>`;
+ const projKV=`<h4>PROJECT</h4><table class="kv"><tr><td>Project</td><td>${esc(p.name)}</td></tr><tr><td>Client</td><td>${esc(p.client)}</td></tr><tr><td>Location</td><td>${esc(p.berth)}, ${esc(p.port)}</td></tr><tr><td>${p.tug?'Barge / tug':'Vessel'}</td><td>${esc(vesselLine(p,v))}</td></tr>${p.po?`<tr><td>Client PO / contract</td><td>${esc(p.po)} · ${esc(p.contract)}</td></tr>`:''}<tr><td>Prepared by</td><td>${esc(userById(r.by).name)}</td></tr><tr><td>Prepared</td><td>${esc(stamp(r.preparedAt||r.sentAt))}</td></tr>${r.signed?.at?`<tr><td>Signed</td><td>${esc(stamp(r.signed.at))}</td></tr>`:''}</table>`;
  let body='';
  if(r.type==='DAR'){
-  body=`${projKV}<h4>SUMMARY</h4><p style="margin:0">${esc(d.summary)}</p>
+  const sh=d.shift;
+  body=`${projKV}<h4>SHIFT</h4><table class="kv">${p.trip?`<tr><td>Trip / voyage</td><td>Trip ${p.trip} of ${p.tripsTotal} · ${esc(p.phase)}</td></tr>`:''}<tr><td>Shift</td><td>${esc(sh.start||'—')} – ${esc(sh.end||'ongoing')}</td></tr><tr><td>Draft (fwd / aft)</td><td>${sh.fwd?esc(sh.fwd)+' m / '+esc(sh.aft||'—')+' m':'—'}</td></tr><tr><td>Gangs</td><td>${esc(sh.gangs||'—')}</td></tr></table><h4>SUMMARY</h4><p style="margin:0">${esc(d.summary)}</p>
+  ${d.totals?`<h4>OPERATIONAL TOTALS</h4><table class="tot"><tr><th>Cargo type</th><th>Planned</th><th>This shift</th><th>Previous</th><th>Remaining</th></tr>${d.totals.map(t=>`<tr><td>${esc(t.type)}</td><td>${t.planned}</td><td><b>${t.shift}</b></td><td>${t.prev}</td><td>${t.remaining}</td></tr>`).join('')}</table>`:''}
   <h4>ACTIVITY LOG</h4><table class="nw"><tr><th style="width:52px">Time</th><th>Activity</th></tr>${d.logs.map(l=>`<tr><td><b>${hm(l.t)}</b></td><td>${esc(l.text)}</td></tr>`).join('')||'<tr><td colspan=2>No entries.</td></tr>'}</table>
-  <h4>CARGO STATUS</h4><table class="nw"><tr><th>Piece</th><th>Description</th><th>Weight</th><th>Status</th></tr>${p.cargo.map(c=>`<tr><td>${esc(c.id)}</td><td>${esc(c.desc)}</td><td>${c.wt} t</td><td>${esc(c.status)}</td></tr>`).join('')}</table>
+  <h4>CARGO STATUS</h4><table class="nw cs"><tr><th>Piece</th><th>Description</th><th>Weight</th><th>Status</th></tr>${d.cargo.map(c=>`<tr><td>${esc(c.id)}</td><td>${esc(c.desc)}</td><td>${c.wt} t</td><td>${esc(c.status)}${c.at?`<small>${esc(c.at)}</small>`:''}</td></tr>`).join('')}</table>
   <h4>PERSONNEL</h4><table class="pers"><tr><th>Name</th><th>Role</th><th>Company</th><th>In</th><th>Out</th><th>Hrs</th></tr>${d.crew.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.role)}</td><td>${esc(c.company||'')}</td><td class="n">${c.in}</td><td class="n">${c.out}</td><td>${c.h.toFixed(1)}</td></tr>`).join('')||'<tr><td colspan=6>No sign-ins.</td></tr>'}</table>`;
  }else{
   body=`${projKV}<h4>VESSEL PARTICULARS</h4><table class="kv">${[['Name',v.name],['Type',v.type],['IMO',v.imo],['Flag',v.flag],['Built',v.built],['LOA / Beam',v.loa+' / '+v.beam],['Draft',v.draft],['DWT',v.dwt],['Cargo gear',v.cranes],['Master',v.master]].map(([k,x])=>`<tr><td>${k}</td><td>${esc(x)}</td></tr>`).join('')}</table>
   <h4>SURVEY FINDINGS</h4><table><tr><th>Item</th><th>Condition</th><th>Remarks</th></tr>${(r.survey||SURVEY_ITEMS).map(([a,b,c])=>`<tr><td>${esc(a)}</td><td>${esc(b)}</td><td>${esc(c)}</td></tr>`).join('')}</table>`;
  }
  body+=`<h4>PHOTOS</h4>${byPiece(d.photos,p).map(g=>`<div class="pgh">${esc(g.label)}</div><div class="pg">${g.items.map(x=>`<figure><img src="${photoSrc(x)}" alt=""><figcaption>${hm(x.t)} · ${esc(x.cap)}</figcaption></figure>`).join('')}</div>`).join('')}
- <h4>REMARKS</h4><p style="margin:0;white-space:pre-wrap">${esc(r.remarks||'No further remarks.')}</p><h4>SIGN-OFF</h4>${sigBlock}`;
+ ${r.type==='DAR'&&d.scope?`<h4>SCOPE FOR TOMORROW</h4><p style="margin:0;white-space:pre-wrap">${esc(d.scope)}</p>`:''}<h4>REMARKS</h4><p style="margin:0;white-space:pre-wrap">${esc(r.remarks||'No further remarks.')}</p><h4>SIGN-OFF</h4>${sigBlock}`;
  return `<div class="paper">${head}<div class="pb">${body}</div><div class="pf"><span>${S0.OFFICES.map(o=>esc(o.name+' · '+o.city)).join('  |  ')}</span><span>Logistics Made Easy.</span></div></div>`;
 }
 function vReport(id){
@@ -390,7 +428,7 @@ function vReport(id){
  let actions='';
  if(r.status==='Draft')actions=`<div class="btns"><button class="btn line" data-act="editReport" data-arg="${r.id}">${ic('pen')} Edit</button><button class="btn line" data-act="signReport" data-arg="${r.id}">${ic('sign')} ${r.signed?'Re-sign':'Sign'}</button></div><div class="btns" style="margin-top:8px">${can.approve()?`<button class="btn or" data-act="approve" data-arg="${r.id}" ${r.signed?'':'disabled'}>${ic('check')} Approve</button>`:`<button class="btn or" data-act="submit" data-arg="${r.id}" ${r.signed?'':'disabled'}>${ic('send')} Submit for approval</button>`}</div>${r.signed?'':'<p class="xs mute" style="margin:6px 0 0">Sign the report before it can move on.</p>'}`;
  if(r.status==='Submitted')actions=can.approve()?`<div class="btns"><button class="btn line" data-act="returnReport" data-arg="${r.id}">Send back</button><button class="btn or" data-act="approve" data-arg="${r.id}">${ic('check')} Approve</button></div>`:`<div class="nudge" style="margin:0">${ic('clock')}<div>Waiting for a Site Manager or Director to approve.</div></div>`;
- if(r.status==='Approved')actions=can.send()?`<button class="btn or block" data-act="sendReport" data-arg="${r.id}">${ic('send')} Send to ${esc(p.client)}</button>`:`<div class="nudge" style="margin:0">${ic('lock')}<div><b>Approved.</b> Only a Director can send reports outside Manora.</div></div>`;
+ if(r.status==='Approved')actions=can.send()?`<button class="btn or block" data-act="sendReport" data-arg="${r.id}">${ic('send')} Send to client</button>`:`<div class="nudge" style="margin:0">${ic('lock')}<div><b>Approved.</b> Only a Director can send reports outside Manora.</div></div>`;
  if(r.status==='Sent')actions=`<div class="sync">${dbx} Sent to ${esc(r.sentTo)} ${r.sentAt?'on '+fmtShort(dayOf(r.sentAt))+' at '+hm(r.sentAt):''} · filed in Dropbox</div>`;
  return `<a href="#reports" class="sm" style="display:inline-flex;align-items:center;gap:4px;text-decoration:none;margin-bottom:8px">${ic('back','').replace('<svg','<svg style="width:16px;height:16px"')} Reports</a>
  <div class="row sb" style="align-items:flex-start;margin-bottom:12px"><div><h1>${esc(RT[r.type])}</h1><div class="mute sm">${esc(p.ref)} · ${fmtLong(r.day)}</div></div>${statusChip(r.status)}</div>
@@ -443,7 +481,7 @@ function vMe(){
 
 /* ---------- CAPTURE ---------- */
 function capPid(){const r=route();const p=r.name==='project'&&proj(r.arg);return p&&p.status!=='Completed'&&myProjects().includes(p)?p.id:(myProjects().find(p=>p.id==='p1')||myProjects().find(p=>p.status!=='Completed')||{}).id}
-function nextPiece(p){const c=p&&p.cargo.find(c=>!/Discharged|Shipped|Delivered/.test(c.status));return c||null}
+function nextPiece(p){if(!p)return null;const c=hasMs(p)?p.cargo.find(c=>!(c.ms&&c.ms[phaseKey(p)])):p.cargo.find(c=>!/Discharged|Shipped|Delivered/.test(c.status));return c||null}
 function paintFab(){let f=$('#fab');if(!f){f=document.createElement('button');f.id='fab';f.setAttribute('aria-label','Capture');f.innerHTML=ic('plus');f.onclick=()=>{haptic();$('#dial')?closeDial():openDial()};document.body.appendChild(f);addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#dial'))closeDial()})}if($('#dial'))closeDial();f.hidden=!capPid()}
 function closeDial(){const d=$('#dial'),s=$('#scrim');$('#fab').classList.remove('open');if(d){d.classList.add('out');s.classList.add('out');setTimeout(()=>{d.remove();s.remove()},160)}}
 function openDial(){const p=proj(capPid());if(!p)return;$('#toast').classList.remove('on');$('#fab').classList.add('open');
@@ -451,13 +489,31 @@ function openDial(){const p=proj(capPid());if(!p)return;$('#toast').classList.re
  document.body.insertAdjacentHTML('beforeend',`<div id="scrim"></div><div id="dial" role="menu"><div class="to">Filing to ${p.status==='Discharging'||p.id==='p1'?"today's job":'this job'}<b>${esc(p.ref)} · ${esc(p.name.split(' — ')[0])}</b></div>${items.map(([a,l,i],k)=>`<button role="menuitem" data-d="${a}" style="--k:${items.length-k}">${esc(l)}<span class="i">${ic(i)}</span></button>`).join('')}</div>`);
  $('#scrim').onclick=closeDial;$('#dial').querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{closeDial();ACT[b.dataset.d]()});
 }
-const QL=[[0,'Lift started',p=>p?p.id+' · '+p.wt+' t':'Lift commenced'],[1,'Set down',p=>p?p.id+' · on SPMT':'Piece landed'],[4,'Weather hold','Lifting suspended'],[5,'Hold lifted','Operations resumed'],[3,'Lashing done',p=>p?p.id+' · next piece':'Next piece'],[7,'Toolbox talk','Crew briefed']];
-function quickLogSheet(){const pid=capPid(),p=proj(pid),pc=nextPiece(p);
- sheet(sheetHead('Quick log','One tap logs it at the current time · '+p.ref)+`<div class="qlg">${QL.map(([t,l,s],k)=>`<button data-q="${k}">${esc(l)}<small>${esc(typeof s==='function'?s(pc):s)}</small></button>`).join('')}</div>
- <button class="btn line block" data-q="x" style="margin-top:12px">${ic('pen')} Write something else</button>`,
- pane=>pane.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{if(b.dataset.q==='x'){logEntrySheet();return}
-  const [t,l]=QL[b.dataset.q];const [k,tx]=TEMPL[t];const piece=tx.includes('{p}')&&pc?pc.id:'';const hm=nowHM();
-  b.classList.add('hit');setTimeout(()=>{addLog(pid,hm,k,tx.replace('{p}',piece||'piece').replace('{w}','14'),piece);closeSheet();render();toast('Logged '+hm+' · '+(piece?piece+' ':'')+l.toLowerCase()+' · synced');$('#toast').classList.add('top')},180)}));
+const QOPS=[['TBT/JHA','Crew','TBT/JHA held — toolbox talk and JHA reviewed'],['Rigging check','Survey','Rigging inspection — slings, shackles and tags checked'],['Go/no-go: Go','General','Go/no-go meeting held — Go'],['All fast','Vessel','All fast'],['Lashing done','Lashing','Lashing completed — {p}'],['Weather hold','Weather','Weather hold — wind above limit, operations suspended'],['Hold lifted','Weather','Weather hold lifted — operations resumed'],['Lunch break','Crew','Lunch break'],['Gangs away','Crew','Lashing and lifting gangs away'],['Last line','Vessel','Last line — barge departed']];
+function liftState(p,id){const ls=st.logs.filter(l=>l.pid===p.id&&l.piece===id&&l.ev&&dayOf(l.t)===today()).sort((a,b)=>a.t.localeCompare(b.t));const done={};let last=-1;ls.forEach(l=>{const i=LIFT.findIndex(x=>x[0]===l.ev);if(i>=0){if(i<=last){for(const k in done)delete done[k]}done[l.ev]=hm(l.t);last=i}});return {done,last}}
+let qlPiece=null;
+function quickLogSheet(keep){const pid=capPid(),p=proj(pid);
+ if(!keep||!p.cargo.some(c=>c.id===qlPiece)){const mid=p.cargo.find(c=>{const s=liftState(p,c.id).last;return s>=0&&s<3});qlPiece=(mid||nextPiece(p)||p.cargo[0]||{}).id||null}
+ const c=p.cargo.find(c=>c.id===qlPiece);const ls=c?liftState(p,c.id):{done:{},last:-1};const nxt=ls.last>=3?-1:ls.last+1;
+ const isDone=c=>hasMs(p)?!!(c.ms&&c.ms[phaseKey(p)]):/Discharged|Shipped|Delivered/.test(c.status);
+ sheet(sheetHead('Quick log','One tap logs it at the current time · '+p.ref)+`
+ ${p.cargo.length?`<div class="qls">Lift <span>Pick the piece, then tap each step as it happens</span></div>
+ <div class="qpc">${p.cargo.map(x=>`<button class="${x.id===qlPiece?'on':''} ${isDone(x)?'done':''}" data-pc="${esc(x.id)}">${isDone(x)?ic('check'):''}${esc(x.id)}</button>`).join('')}</div>
+ <div class="qsteps">${LIFT.map(([k,l],i)=>`<button data-ev="${k}" class="${ls.done[k]?'done':''} ${i===nxt?'next':''}"><i>${ls.done[k]?ic('check'):i+1}</i><b>${l}</b><small>${ls.done[k]||(i===nxt?'Next':'')}</small></button>`).join('')}</div>`:''}
+ <div class="qls">Operations</div>
+ <div class="qops">${QOPS.map(([l],k)=>`<button data-op="${k}">${esc(l)}</button>`).join('')}</div>
+ <button class="btn line block" data-q="x" style="margin-top:14px">${ic('pen')} Write something else</button>`,
+ pane=>{
+  pane.querySelectorAll('[data-pc]').forEach(b=>b.onclick=()=>{qlPiece=b.dataset.pc;haptic();quickLogSheet(true)});
+  pane.querySelectorAll('[data-ev]').forEach(b=>b.onclick=()=>{const k=b.dataset.ev,i=LIFT.findIndex(x=>x[0]===k),l=LIFT[i][1],id=qlPiece,t=nowHM();
+   const txt=k==='hookon'?`Hook on — ${id}`:k==='hookoff'?`Hook off — ${id}`:k==='floated'?`${id} floated`:`${id} landed on ${p.phase==='Discharge'?'quay':hasMs(p)?'barge':'SPMT'}`;
+   addLog(pid,t,'Lift',txt,id,'',k);render();
+   if(k==='hookoff'){const n=nextPiece(p);if(n)qlPiece=n.id}
+   quickLogSheet(true);toast(`Logged ${t} · ${l} ${id}${k==='landed'&&hasMs(p)?' · '+phaseWord(p):''}`)});
+  pane.querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>{const [l,k,tx]=QOPS[b.dataset.op];const piece=tx.includes('{p}')?qlPiece:'';const t=nowHM();
+   b.classList.add('hit');setTimeout(()=>{addLog(pid,t,k,tx.replace('{p}',piece||'piece'),piece);closeSheet();render();toast('Logged '+t+' · '+l+(piece?' '+piece:''))},160)});
+  pane.querySelector('[data-q=x]').onclick=()=>logEntrySheet();
+ });
 }
 function projSelect(id='cap-p'){return `<label class="f">Project<select id="${id}">${myProjects().filter(p=>p.status!=='Completed').map(p=>`<option value="${p.id}" ${p.id===curPid()?'selected':''}>${esc(p.ref)} · ${esc(p.name)}</option>`).join('')}</select></label>`}
 function curPid(){return capPid()||'p1'}
@@ -467,8 +523,8 @@ function captureSheet(){
  <div class="quick" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px"><button data-c="signInQuick">${ic('users')}Crew sign-in</button><button data-c="newReportQuick">${ic('doc')}Build report</button></div>`,
  p=>p.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>ACT[b.dataset.c]()));
 }
-const TEMPL=[['Lift','Lift commenced — {p}'],['Lift','{p} set down on SPMT'],['Lashing','Seafastening removed — {p}'],['Lashing','Lashing completed — {p}'],['Weather','Weather hold — wind {w} m/s, lifting suspended'],['Weather','Weather hold lifted — operations resumed'],['Survey','Pre-lift check {p} — no damage observed'],['Crew','Toolbox talk held'],['Vessel','Vessel all fast'],['General','']];
-const TLBL=['Lift started','Set down','Seafastening off','Lashing done','Weather hold','Hold lifted','Pre-lift check','Toolbox talk','All fast','Free text'];
+const TEMPL=[['Lift','Hook on — {p}'],['Lift','{p} landed on barge'],['Lift','Hook off — {p}'],['Lashing','Lashing completed — {p}'],['Weather','Weather hold — wind {w} m/s, operations suspended'],['Weather','Weather hold lifted — operations resumed'],['Survey','Rigging inspection — slings, shackles and tags checked'],['Crew','TBT/JHA held'],['Vessel','All fast'],['General','']];
+const TLBL=['Hook on','Landed','Hook off','Lashing done','Weather hold','Hold lifted','Rigging check','TBT/JHA','All fast','Free text'];
 function logEntrySheet(){
  sheet(sheetHead('Log entry')+`${projSelect()}<div class="f2"><label class="f">Time<input type="time" id="le-t" value="${nowHM()}"></label><label class="f">Piece<select id="le-pc"></select></label></div>
  <div class="xs mute" style="font-weight:600;margin-bottom:6px">Quick entries</div><div class="seg" style="flex-wrap:wrap;margin:0 0 12px;padding:0">${TEMPL.map((t,i)=>`<button data-t="${i}" style="background:#fff">${esc(TLBL[i])}</button>`).join('')}</div>
@@ -477,15 +533,17 @@ function logEntrySheet(){
  <button class="btn or block" id="le-save">${ic('check')} Save entry</button>`,
  pane=>{
   const fill=()=>{const p=proj(pane.querySelector('#cap-p').value);pane.querySelector('#le-pc').innerHTML='<option value="">—</option>'+p.cargo.map(c=>`<option>${esc(c.id)}</option>`).join('')};fill();pane.querySelector('#cap-p').onchange=fill;
-  pane.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const [k,t]=TEMPL[b.dataset.t];const pc=pane.querySelector('#le-pc');if(t.includes('{p}')&&!pc.value&&pc.options.length>1){const p=proj(pane.querySelector('#cap-p').value);const nxt=p.cargo.find(c=>!/Discharged|Shipped/.test(c.status));pc.value=nxt?nxt.id:p.cargo[0].id}pane.querySelector('#le-k').value=k;pane.querySelector('#le-x').value=t.replace('{p}',pc.value||'piece').replace('{w}','14');pane.querySelector('#le-x').focus()});
+  pane.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const [k,t]=TEMPL[b.dataset.t];const pc=pane.querySelector('#le-pc');if(t.includes('{p}')&&!pc.value&&pc.options.length>1){const p=proj(pane.querySelector('#cap-p').value);const nxt=nextPiece(p);pc.value=nxt?nxt.id:p.cargo[0].id}pane.querySelector('#le-k').value=k;pane.querySelector('#le-x').value=t.replace('{p}',pc.value||'piece').replace('{w}','14');pane.querySelector('#le-x').focus()});
   pane.querySelector('#le-save').onclick=()=>{const x=pane.querySelector('#le-x').value.trim();if(!x){toast('Write what happened first','alert');return}const pid=pane.querySelector('#cap-p').value;
    addLog(pid,pane.querySelector('#le-t').value,pane.querySelector('#le-k').value,x,pane.querySelector('#le-pc').value);closeSheet();render();toast('Logged '+pane.querySelector('#le-t').value+' · synced')};
  });
 }
-function addLog(pid,time,kind,text,piece,src){
- const l={id:uid('l'),pid,t:today()+'T'+(time||nowHM()),kind,text:text.charAt(0).toUpperCase()+text.slice(1),by:U().id};if(piece)l.piece=piece;if(src)l.src=src;
+function addLog(pid,time,kind,text,piece,src,ev){
+ const l={id:uid('l'),pid,t:today()+'T'+(time||nowHM()),kind,text:text.charAt(0).toUpperCase()+text.slice(1),by:U().id};if(piece)l.piece=piece;if(src)l.src=src;if(ev)l.ev=ev;
  st.logs.push(l);fresh.add(l.id);setTimeout(()=>fresh.delete(l.id),4000);
- const p=proj(pid);if(piece&&/set down|landed|ashore/i.test(text)){const c=p.cargo.find(c=>c.id===piece);if(c){c.status='Discharged';p.progress=Math.min(100,Math.round(p.cargo.filter(c=>/Discharged/.test(c.status)).length/p.cargo.length*100))}}
+ const p=proj(pid);const c=piece&&p.cargo.find(c=>c.id===piece);
+ if(c&&hasMs(p)){if(ev==='landed'||(!ev&&/\blanded\b|set down/i.test(text)))setMs(p,c,phaseKey(p),l.t);else if(/lashing (completed|done)/i.test(text))setMs(p,c,'lashed',l.t);else if(/un-?lash/i.test(text))setMs(p,c,'unlashed',l.t)}
+ else if(c&&/set down|landed|ashore/i.test(text)){c.status='Discharged';p.progress=Math.min(100,Math.round(p.cargo.filter(c=>/Discharged/.test(c.status)).length/p.cargo.length*100))}
  touch();st.dropboxAt=new Date().toISOString();save();return l;
 }
 function photoSheet(){
@@ -493,7 +551,7 @@ function photoSheet(){
  <label class="btn or block" style="margin-bottom:10px">${ic('camera')} Take photo<input type="file" accept="image/*" capture="environment" id="ph-cam" class="sr"></label>
  <label class="btn line block" style="margin-bottom:12px">${ic('folder')} Choose from library<input type="file" accept="image/*" multiple id="ph-lib" class="sr"></label>
  <div class="f2"><label class="f">Piece<select id="ph-pc"></select></label><label class="f">Caption (optional)<input id="ph-cap" placeholder="e.g. Landed on SPMT"></label></div><div id="ph-st" class="sm mute"></div>`,
- pane=>{const fillPc=()=>{const p=proj(pane.querySelector('#cap-p').value);const nxt=p.cargo.find(c=>!/Discharged|Shipped|Delivered/.test(c.status));pane.querySelector('#ph-pc').innerHTML='<option value="">General / site</option>'+p.cargo.map(c=>`<option ${nxt&&c.id===nxt.id?'selected':''}>${esc(c.id)}</option>`).join('')};fillPc();pane.querySelector('#cap-p').onchange=fillPc;
+ pane=>{const fillPc=()=>{const p=proj(pane.querySelector('#cap-p').value);const nxt=nextPiece(p);pane.querySelector('#ph-pc').innerHTML='<option value="">General / site</option>'+p.cargo.map(c=>`<option ${nxt&&c.id===nxt.id?'selected':''}>${esc(c.id)}</option>`).join('')};fillPc();pane.querySelector('#cap-p').onchange=fillPc;
   const go=async e=>{const fs=[...e.target.files];if(!fs.length)return;const pc=pane.querySelector('#ph-pc').value;pane.querySelector('#ph-st').textContent='Saving '+fs.length+' photo'+(fs.length>1?'s':'')+'…';const pid=pane.querySelector('#cap-p').value;const cap=pane.querySelector('#ph-cap').value.trim();
   for(const f of fs){const d=await compress(f);if(!d)continue;const id=uid('ph');imgCache[id]=d;await putImg(id,d);st.photos.push({id,pid,piece:pc||undefined,t:today()+'T'+nowHM(),cap:cap||(pc?pc+' · site photo':'Site photo')})}
   touch();closeSheet();render();dropboxSync(fs.length+' photo'+(fs.length>1?'s':'')+(pc?' tagged '+pc:'')+' · synced to Dropbox')};
@@ -532,7 +590,7 @@ function voiceSheet(){
 /* turn spoken / scribbled notes into standard log entries */
 const NUMW={zero:0,oh:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50};
 function wordsToNums(s){
- s=s.toLowerCase().replace(/m p s zero (\w+)/g,(m,a)=>'mp-s0'+(NUMW[a]??a)).replace(/\bm\s?p\s?s\s?0?(\d)/g,'mp-s0$1');
+ s=s.toLowerCase().replace(/m p s zero (\w+)/g,(m,a)=>'mp-s0'+(NUMW[a]??a)).replace(/\bm\s?p\s?s\s?0?(\d)/g,'mp-s0$1').replace(/\b(anode cage|internal platform|working platform)\s+c\b/g,(m,a)=>({'anode cage':'ac','internal platform':'sip','working platform':'ewp'})[a]+' c');
  // "eight fifteen" -> 08:15 , "ten forty" -> 10:40, "eight forty nine" -> 08:49
  s=s.replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)\s+(oh\s+\w+|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty)(?:[\s-](one|two|three|four|five|six|seven|eight|nine))?\b/g,(m,h,a,b)=>{let mm=a.startsWith('oh')?NUMW[a.split(/\s+/)[1]]:NUMW[a];if(b)mm+=NUMW[b];return pad(NUMW[h])+':'+pad(mm)});
  s=s.replace(/\b(twenty|thirty|forty|fifty)[\s-](one|two|three|four|five|six|seven|eight|nine)\b/g,(m,a,b)=>String(NUMW[a]+NUMW[b]));
@@ -547,21 +605,26 @@ function parseNotes(raw){
   s=s.replace(/^(at|we)\s+/i,'');let time='';const tm=s.match(/\b(\d{1,2})[:.]?(\d{2})\b/);if(tm&&tm.index<=2&&+tm[1]<24&&+tm[2]<60){time=pad(+tm[1])+':'+tm[2];s=s.replace(tm[0],'').trim()}
   if(!s.replace(/[\W_]/g,''))continue;
   s=s.replace(/^(at|@|we|then|and|,)\s+/i,'').replace(/^(we\s+)/i,'').replace(/\s+/g,' ').replace(/[.,]$/,'');
-  const pc=(s.match(/\b(mp-?s0\d|tp-?\d+|gr-?0\d|piece\s+\d+|section\s+\d+)\b/i)||[])[0];
-  let piece=pc?pc.toUpperCase().replace(/^(MP|TP|GR)-?/,'$1-').replace('PIECE ','Piece '):'';if(!piece&&/landed|set down|placed/i.test(s))piece=lastP;if(piece)lastP=piece;
+  const cp=s.match(/\b(ewp|sip|ac)\s*-?\s*c\s*-?\s*(\d{1,3})\b/i);
+  const pc=cp?null:(s.match(/\b(mp-?s0\d|tp-?\d+|gr-?0\d|piece\s+\d+|section\s+\d+)\b/i)||[])[0];
+  let piece=cp?cp[1].toUpperCase()+' C'+cp[2]:pc?pc.toUpperCase().replace(/^(MP|TP|GR)-?/,'$1-').replace('PIECE ','Piece '):'';if(cp)s=s.replace(cp[0],piece);if(!piece&&/landed|set down|placed|hook(ed)? off/i.test(s))piece=lastP;if(piece)lastP=piece;
+  let ev='';
   let kind='General',text=s;
-  if(/grillage|\bgr-?0\d/i.test(s)&&/ashore|count/i.test(s)){kind='Lift';piece='GR-01';const c=(s.match(/(\d+)\s*(?:of|\/)\s*(\d+)/)||[]);text=`Grillage GR-01 all ashore${c[1]?` — count ${c[1]}/${c[2]} correct`:''}`}
-  else if(/grillage/i.test(s)){kind='Lift';piece='GR-01';const b=(s.match(/(\d+)\s*bundles?/)||[])[1];text=`Lift commenced — grillage GR-01${b?`, ${b} bundles`:''}`}
-  else if(/hook(ed)? on|lift(ed)?|picked/i.test(s)&&!/landed|set down/i.test(s)){kind='Lift';text=`Lift commenced — ${piece||'piece'}`}
-  else if(/landed|set down|placed/i.test(s)){kind='Lift';const dmg=/no (dmg|damage)/i.test(s);text=`${piece||'Piece'} set down on ${/spmt/i.test(s)?'SPMT':'quay'}${dmg?' — no damage observed':''}`}
+  if(!cp&&/grillage|\bgr-?0\d/i.test(s)&&/ashore|count/i.test(s)){kind='Lift';piece='GR-01';const c=(s.match(/(\d+)\s*(?:of|\/)\s*(\d+)/)||[]);text=`Grillage GR-01 all ashore${c[1]?` — count ${c[1]}/${c[2]} correct`:''}`}
+  else if(!cp&&/grillage/i.test(s)){kind='Lift';piece='GR-01';const b=(s.match(/(\d+)\s*bundles?/)||[])[1];text=`Lift commenced — grillage GR-01${b?`, ${b} bundles`:''}`}
+  else if(/hook(ed)? off/i.test(s)){kind='Lift';ev='hookoff';text=`Hook off — ${piece||'piece'}`}
+  else if(/hook(ed)? on|lift(ed)?|picked/i.test(s)&&!/landed|set down/i.test(s)){kind='Lift';ev=/hook/i.test(s)?'hookon':'';text=ev?`Hook on — ${piece||'piece'}`:`Lift commenced — ${piece||'piece'}`}
+  else if(/floated/i.test(s)){kind='Lift';ev='floated';text=`${piece||'Piece'} floated`}
+  else if(/landed|set down|placed/i.test(s)){kind='Lift';ev='landed';const dmg=/no (dmg|damage)/i.test(s);const g=(s.match(/grillage\s*(\d+)/i)||[])[1];text=`${piece||'Piece'} landed on ${/spmt/i.test(s)?'SPMT':/barge/i.test(s)?'barge':'quay'}${g?', grillage '+g:''}${dmg?' — no damage':''}`}
   else if(/wind|gust|rain|weather/i.test(s)){kind='Weather';const w=(s.match(/(\d+)\s*(m\/s|meters per second|metres per second)/i)||s.match(/~\s*(\d+)/)||[])[1];text=/hold|stop|suspend/i.test(s)?`Weather hold — wind ${w||'—'} m/s, lifting suspended`:`Wind increasing${w?' to '+w+' m/s':''} — monitoring, operations continue`}
   else if(/lash|seafast/i.test(s)){kind='Lashing';text=(/remov|cut/i.test(s)?'Seafastening removed':'Lashing completed')+(piece?' — '+piece:'')}
-  else if(/sof|statement of facts|master/i.test(s)){kind='Vessel';const t2=(s.match(/(\d{1,2}):?(\d{2})/)||[]);text=`Master agreed to sign Statement of Facts${t2[1]?' at '+pad(+t2[1])+':'+t2[2]:''}`}
-  else if(/toolbox|briefing/i.test(s)){kind='Crew';text='Toolbox talk held'}
+  else if(/sof|statement of facts|master/i.test(s)&&!/go\/no/i.test(s)){kind='Vessel';const t2=(s.match(/(\d{1,2}):?(\d{2})/)||[]);text=`Master agreed to sign Statement of Facts${t2[1]?' at '+pad(+t2[1])+':'+t2[2]:''}`}
+  else if(/go\/no.?go/i.test(s)){kind='General';const t2=(s.match(/(\d{1,2}):?(\d{2})/)||[]);text=`Go/no-go meeting with tug master${t2[1]?' at '+pad(+t2[1])+':'+t2[2]:''}`}
+  else if(/toolbox|briefing|\btbt\b|\bjha\b/i.test(s)){kind='Crew';text='TBT/JHA held'+(/spmt|roro/i.test(s)?' with SPMT crew for RoRo':'')}
   else text=s.charAt(0).toUpperCase()+s.slice(1);
   if(/mp-s0\d/i.test(text))text=text.replace(/mp-s0(\d)/ig,'MP-S0$1');
   time=time||lastT||nowHM();lastT=time;
-  out.push({time,kind,text,piece:/^(MP|TP|GR)-/.test(piece)?piece:'',raw:s});
+  out.push({time,kind,text,piece:/^(MP|TP|GR)-|^(EWP|SIP|AC) C\d/.test(piece)?piece:'',raw:s,ev});
  }
  return out;
 }
@@ -570,7 +633,7 @@ function showClean(pane,entries,src){
  box.innerHTML=`<h3 style="margin:6px 0 10px">${entries.length} log entr${entries.length===1?'y':'ies'} ready</h3>${entries.map((e,i)=>`<div class="entry" data-i="${i}"><input type="time" value="${e.time}" aria-label="Time"><div class="txt"><span class="tag">${esc(e.kind)}${e.piece?' · '+esc(e.piece):''}</span><div contenteditable="true" class="et">${esc(e.text)}</div><div class="raw">“${esc(e.raw)}”</div></div><button class="iconbtn" data-rm="${i}" aria-label="Remove" style="width:36px;height:36px;color:var(--mute)">${ic('x')}</button></div>`).join('')}
  <p class="xs mute">Tap any entry to adjust it before saving.</p><button class="btn or block" id="addall">${ic('check')} Add to field log</button>`;
  box.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>b.closest('.entry').remove());
- box.querySelector('#addall').onclick=()=>{const pid=pane.querySelector('#cap-p').value;let n=0;box.querySelectorAll('.entry').forEach(el=>{const e=entries[el.dataset.i];addLog(pid,el.querySelector('input').value,e.kind,el.querySelector('.et').textContent.trim(),e.piece,src);n++});closeSheet();render();dropboxSync(n+' entries added to the field log')};
+ box.querySelector('#addall').onclick=()=>{const pid=pane.querySelector('#cap-p').value;let n=0;box.querySelectorAll('.entry').forEach(el=>{const e=entries[el.dataset.i];addLog(pid,el.querySelector('input').value,e.kind,el.querySelector('.et').textContent.trim(),e.piece,src,e.ev);n++});closeSheet();render();dropboxSync(n+' entries added to the field log')};
  box.scrollIntoView({behavior:'smooth',block:'start'});
 }
 function scanSheet(){
@@ -613,12 +676,16 @@ function newReportSheet(arg){
 }
 function editReportSheet(id){
  const r=st.reports.find(x=>x.id===id);const d=reportData(r);const all=st.photos.filter(x=>x.pid===r.pid);const sel=new Set(d.photos.map(x=>x.id));
- sheet(sheetHead('Edit report')+`<label class="f">Remarks<textarea id="er-r" placeholder="Anything the client should know">${esc(r.remarks||'')}</textarea></label>
+ const sh=d.shift;
+ sheet(sheetHead('Edit report')+`${r.type==='DAR'?`<div class="card"><h3>Shift</h3><div class="f2"><label class="f">Shift start<input type="time" id="er-s1" value="${esc(sh.start)}"></label><label class="f">Shift end<input type="time" id="er-s2" value="${esc(sh.end)}"></label></div>
+ <div class="f2"><label class="f">Draft fwd (m)<input id="er-df" inputmode="decimal" placeholder="e.g. 2.1" value="${esc(sh.fwd)}"></label><label class="f">Draft aft (m)<input id="er-da" inputmode="decimal" placeholder="e.g. 2.4" value="${esc(sh.aft)}"></label></div>
+ <label class="f">Gangs<input id="er-g" placeholder="e.g. 2 lashing gangs, 1 lifting gang" value="${esc(sh.gangs)}"></label></div>
+ <label class="f">Scope for tomorrow<textarea id="er-sc" placeholder="What happens next shift">${esc(d.scope)}</textarea></label>`:''}<label class="f">Remarks<textarea id="er-r" placeholder="Anything the client should know">${esc(r.remarks||'')}</textarea></label>
  ${r.type==='VSR'?`<div class="card"><h3>Survey findings</h3>${(r.survey||SURVEY_ITEMS).map((s,i)=>`<div class="f2" style="align-items:end"><label class="f">${esc(s[0])}<select data-sv="${i}">${['Satisfactory','Noted','Not satisfactory','N/A'].map(o=>`<option ${o===s[1]?'selected':''}>${o}</option>`).join('')}</select></label><label class="f">Remark<input data-sr="${i}" value="${esc(s[2])}"></label></div>`).join('')}</div>`:''}
  <div class="card"><h3>Photos in report</h3><div class="photos">${all.map(x=>`<figure style="outline:${sel.has(x.id)?'3px solid var(--orange)':'none'};cursor:pointer" data-ph="${x.id}"><img src="${photoSrc(x)}" alt=""><figcaption>${esc(x.cap)}</figcaption></figure>`).join('')}</div><p class="xs mute" style="margin:8px 0 0">Tap to include or leave out. Up to 9.</p></div>
  <button class="btn or block" id="er-s">${ic('check')} Save</button>`,
  pane=>{pane.querySelectorAll('[data-ph]').forEach(f=>f.onclick=()=>{const k=f.dataset.ph;sel.has(k)?sel.delete(k):sel.size<9&&sel.add(k);f.style.outline=sel.has(k)?'3px solid var(--orange)':'none'});
-  pane.querySelector('#er-s').onclick=()=>{r.remarks=pane.querySelector('#er-r').value;r.photos=[...sel];if(r.type==='VSR'){r.survey=(r.survey||structuredClone(SURVEY_ITEMS)).map((s,i)=>[s[0],pane.querySelector(`[data-sv="${i}"]`).value,pane.querySelector(`[data-sr="${i}"]`).value])}touch();closeSheet();render();toast('Report updated')}});
+  pane.querySelector('#er-s').onclick=()=>{r.remarks=pane.querySelector('#er-r').value;if(r.type==='DAR'){const q=s=>pane.querySelector(s).value.trim();r.shift={start:q('#er-s1'),end:q('#er-s2'),fwd:q('#er-df'),aft:q('#er-da'),gangs:q('#er-g')};r.scope=q('#er-sc')}r.photos=[...sel];if(r.type==='VSR'){r.survey=(r.survey||structuredClone(SURVEY_ITEMS)).map((s,i)=>[s[0],pane.querySelector(`[data-sv="${i}"]`).value,pane.querySelector(`[data-sr="${i}"]`).value])}touch();closeSheet();render();toast('Report updated')}});
 }
 function sigPad(c){
  const x=c.getContext('2d');let dr=false,used=false;const fit=()=>{const r=c.getBoundingClientRect();c.width=r.width*2;c.height=r.height*2;x.scale(2,2);x.lineWidth=2.4;x.lineCap='round';x.lineJoin='round';x.strokeStyle='#0b2a4a'};fit();
@@ -631,7 +698,7 @@ function sigPad(c){
 function signSheet(id){
  const r=st.reports.find(x=>x.id===id);const v=vessel(proj(r.pid).vessel);
  sheet(sheetHead('Sign off')+`<label class="f">Signed by<input id="sg-n" value="${esc(U().name)}"></label><div class="row sb xs mute" style="font-weight:600;margin-bottom:4px"><span>Signature</span><button class="btn ghost" id="sg-c1" style="min-height:30px;padding:0 10px">Clear</button></div><canvas class="sigpad" id="sg1"></canvas>
- <label class="f" style="margin-top:14px">Witnessed by<input id="sg-w" value="${esc(v.master)} (Master)"></label><div class="row sb xs mute" style="font-weight:600;margin-bottom:4px"><span>Witness signature (optional)</span><button class="btn ghost" id="sg-c2" style="min-height:30px;padding:0 10px">Clear</button></div><canvas class="sigpad" id="sg2"></canvas>
+ <label class="f" style="margin-top:14px">Witnessed by<input id="sg-w" value="${esc(/\(/.test(v.master)?v.master:v.master+' (Master)')}"></label><div class="row sb xs mute" style="font-weight:600;margin-bottom:4px"><span>Witness signature (optional)</span><button class="btn ghost" id="sg-c2" style="min-height:30px;padding:0 10px">Clear</button></div><canvas class="sigpad" id="sg2"></canvas>
  <button class="btn or block" id="sg-go" style="margin-top:14px">${ic('sign')} Sign report</button>`,
  pane=>{const a=sigPad(pane.querySelector('#sg1')),b=sigPad(pane.querySelector('#sg2'));pane.querySelector('#sg-c1').onclick=a.clear;pane.querySelector('#sg-c2').onclick=b.clear;
   pane.querySelector('#sg-go').onclick=()=>{if(!a.used()){toast('Draw your signature first','alert');return}r.signed={name:pane.querySelector('#sg-n').value,witness:pane.querySelector('#sg-w').value,img:a.data(),wimg:b.used()?b.data():null,at:nowLocal()};touch();closeSheet();render();toast('Report signed')}});
@@ -674,11 +741,13 @@ async function buildPDF(r){
    row.forEach((c,i)=>{doc.setFont('helvetica',(opt.kv&&i===0)||(opt.bold===i)?'bold':'normal');doc.setTextColor(opt.kv&&i===0?110:30);doc.text(lines[i],x,y);x+=widths[i]});y+=h-1;doc.setDrawColor(227,232,238);doc.setLineWidth(.2);doc.line(M,y-2.6,W-M,y-2.6);y+=1.2}
   y+=3};
  header();
- H('PROJECT');table([{w:45},{w:137}],[['Project',p.name],['Client',p.client],['Location',p.berth+', '+p.port],['Vessel',`${v.name} (${v.type}, IMO ${v.imo})`],['Prepared by',userById(r.by).name],['Prepared',stamp(r.preparedAt||r.sentAt)],...(r.signed?.at?[['Signed',stamp(r.signed.at)]]:[])],{kv:true});
+ H('PROJECT');table([{w:45},{w:137}],[['Project',p.name],['Client',p.client],['Location',p.berth+', '+p.port],[p.tug?'Barge / tug':'Vessel',vesselLine(p,v)],...(p.po?[['Client PO / contract',p.po+' · '+p.contract]]:[]),['Prepared by',userById(r.by).name],['Prepared',stamp(r.preparedAt||r.sentAt)],...(r.signed?.at?[['Signed',stamp(r.signed.at)]]:[])],{kv:true});
  if(r.type==='DAR'){
+  const sh=d.shift;H('SHIFT');table([{w:45},{w:137}],[...(p.trip?[['Trip / voyage',`Trip ${p.trip} of ${p.tripsTotal} · ${p.phase}`]]:[]),['Shift',`${sh.start||'-'} - ${sh.end||'ongoing'}`],['Draft (fwd / aft)',sh.fwd?`${sh.fwd} m / ${sh.aft||'-'} m`:'-'],['Gangs',sh.gangs||'-']],{kv:true});
   H('SUMMARY');doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(30);const sl=doc.splitTextToSize(clean(d.summary),W-2*M);need(sl.length*4.5);doc.text(sl,M,y);y+=sl.length*4.5+4;
+  if(d.totals){H('OPERATIONAL TOTALS');table([{h:'Cargo type',w:62},{h:'Planned',w:30},{h:'This shift',w:30},{h:'Previous',w:30},{h:'Remaining',w:30}],d.totals.map(t=>[t.type,t.planned,t.shift,t.prev,t.remaining]),{bold:2})}
   H('ACTIVITY LOG');table([{h:'Time',w:18},{h:'Activity',w:164}],d.logs.map(l=>[hm(l.t),l.text]),{bold:0});
-  H('CARGO STATUS');table([{h:'Piece',w:24},{h:'Description',w:78},{h:'Dimensions',w:38},{h:'Weight',w:18},{h:'Status',w:24}],p.cargo.map(c=>[c.id,c.desc,c.dims,c.wt+' t',c.status]));
+  H('CARGO STATUS');table([{h:'Piece',w:24},{h:'Description',w:60},{h:'Dimensions',w:32},{h:'Weight',w:16},{h:'Status',w:50}],d.cargo.map(c=>[c.id,c.desc,c.dims,c.wt+' t',c.status+(c.at?' '+c.at:'')]));
   H('PERSONNEL');table([{h:'Name',w:44},{h:'Role',w:46},{h:'Company',w:48},{h:'In',w:14},{h:'Out',w:16},{h:'Hrs',w:14}],d.crew.map(c=>[c.name,c.role,c.company,c.in,c.out,c.h.toFixed(1)]));
  }else{
   H('VESSEL PARTICULARS');table([{w:45},{w:137}],[['Name',v.name],['Type',v.type],['IMO',v.imo],['Flag',v.flag],['Built',v.built],['LOA / Beam',v.loa+' / '+v.beam],['Draft',v.draft],['DWT',v.dwt],['Cargo gear',v.cranes],['Master',v.master]],{kv:true});
@@ -688,8 +757,9 @@ async function buildPDF(r){
   for(const g of byPiece(d.photos,p)){need(ch+16);doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(...NAVY);doc.text(clean(g.label),M,y);y+=3;let i=0;
    for(const ph of g.items){const j=await photoJPEG(ph);if(i%3===0&&i)need(ch+9);const x=M+(i%3)*(cw+4);if(j){const r_=j.h/j.w;let dw=cw,dh=cw*r_;if(dh>ch){dh=ch;dw=ch/r_}doc.addImage(j.d,'JPEG',x,y,dw,dh)}doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(...GREY);doc.text(doc.splitTextToSize(clean(hm(ph.t)+'  '+ph.cap),cw)[0],x,y+ch+3.5);i++;if(i%3===0)y+=ch+8}
    if(i%3)y+=ch+8;y+=1}}
+ if(r.type==='DAR'&&d.scope){H('SCOPE FOR TOMORROW');doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(30);const scl=doc.splitTextToSize(clean(d.scope),W-2*M);need(scl.length*4.5);doc.text(scl,M,y);y+=scl.length*4.5+4}
  H('REMARKS');doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(30);const rl=doc.splitTextToSize(clean(r.remarks||'No further remarks.'),W-2*M);need(rl.length*4.5);doc.text(rl,M,y);y+=rl.length*4.5+4;
- H('SIGN-OFF');need(32);const sw=(W-2*M-10)/2;[[r.signed?.img,r.signed?.name,'For Manora Logistics'],[r.signed?.wimg,r.signed?.witness,'Witnessed by (vessel)']].forEach(([img,n,l],k)=>{const x=M+k*(sw+10);if(img){const pr=doc.getImageProperties(img);const s=Math.min(sw/pr.width,15/pr.height);const w=pr.width*s,h=pr.height*s;doc.addImage(img,'PNG',x,y+17.5-h,w,h)}doc.setDrawColor(150);doc.line(x,y+19,x+sw,y+19);doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(30);doc.text(clean(n||''),x,y+23.5);doc.setFont('helvetica','normal');doc.setTextColor(...GREY);doc.text(l,x,y+27.5)});
+ H('SIGN-OFF');need(32);const sw=(W-2*M-10)/2;[[r.signed?.img,r.signed?.name,'For Manora Logistics'],[r.signed?.wimg,r.signed?.witness,p.tug?'Witnessed by (tug master)':'Witnessed by (vessel)']].forEach(([img,n,l],k)=>{const x=M+k*(sw+10);if(img){const pr=doc.getImageProperties(img);const s=Math.min(sw/pr.width,15/pr.height);const w=pr.width*s,h=pr.height*s;doc.addImage(img,'PNG',x,y+17.5-h,w,h)}doc.setDrawColor(150);doc.line(x,y+19,x+sw,y+19);doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.setTextColor(30);doc.text(clean(n||''),x,y+23.5);doc.setFont('helvetica','normal');doc.setTextColor(...GREY);doc.text(l,x,y+27.5)});
  footer();
  return doc;
 }
@@ -709,7 +779,7 @@ function sheetFrom(rows,widths){const ws=XLSX.utils.json_to_sheet(rows);if(width
 function writeBook(wb,name){const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});saveBlob(new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),name,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}
 function logRows(pid,day){return st.logs.filter(l=>l.pid===pid&&(!day||dayOf(l.t)===day)).sort((a,b)=>a.t.localeCompare(b.t)).map(l=>({Date:dayOf(l.t),Time:hm(l.t),Category:l.kind,Piece:l.piece||'',Entry:l.text,'Logged by':userById(l.by).name,Source:l.src||'Typed'}))}
 function crewRows(pid,day){return st.signins.filter(s=>crewById(s.cid)?.pid===pid&&(!day||dayOf(s.in)===day)).sort((a,b)=>a.in.localeCompare(b.in)).map(s=>{const c=crewById(s.cid);const end=s.out?parseLocal(s.out):new Date();return {Date:dayOf(s.in),Name:c.name,Role:c.role,Company:c.company,'Signed in':hm(s.in),'Signed out':s.out?hm(s.out):'On site','Hours':+Math.max(0,(end-parseLocal(s.in))/36e5).toFixed(2),'Safety acknowledged':s.ack?'Yes':'No'}})}
-function cargoRows(p){return p.cargo.map(c=>({Piece:c.id,Description:c.desc,Dimensions:c.dims,'Weight (t)':c.wt,Status:c.status}))}
+function cargoRows(p){return p.cargo.map(c=>{const o={Piece:c.id,Description:c.desc,Dimensions:c.dims,'Weight (t)':c.wt,Status:c.status};if(hasMs(p))MS.forEach(([k,l])=>{const t=c.ms&&c.ms[k];o[l]=t?t.slice(0,10)+' '+t.slice(11,16):''});return o})}
 function xlsProject(pid){const p=proj(pid);const wb=XLSX.utils.book_new();
  XLSX.utils.book_append_sheet(wb,sheetFrom([{Field:'Project',Value:p.name},{Field:'Reference',Value:p.ref},{Field:'Client',Value:p.client},{Field:'Port',Value:p.port},{Field:'Berth',Value:p.berth},{Field:'Vessel',Value:vessel(p.vessel).name},{Field:'Start',Value:p.start},{Field:'End',Value:p.end},{Field:'Exported',Value:today()+' '+nowHM()}],[14,50]),'Project');
  XLSX.utils.book_append_sheet(wb,sheetFrom(logRows(pid),[11,7,10,9,70,18,22]),'Field log');
@@ -718,7 +788,7 @@ function xlsProject(pid){const p=proj(pid);const wb=XLSX.utils.book_new();
  writeBook(wb,`${p.ref}_field-log.xlsx`)}
 function xlsCrew(pid){const p=proj(pid);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,sheetFrom(crewRows(pid),[11,20,22,24,10,10,8,18]),'Crew hours');writeBook(wb,`${p.ref}_crew-hours.xlsx`)}
 function xlsReport(id){const r=st.reports.find(x=>x.id===id);const p=proj(r.pid);const wb=XLSX.utils.book_new();
- XLSX.utils.book_append_sheet(wb,sheetFrom([{Field:'Report',Value:RT[r.type]},{Field:'Reference',Value:p.ref},{Field:'Report date',Value:r.day},{Field:'Prepared by',Value:userById(r.by).name},{Field:'Prepared',Value:stamp(r.preparedAt||r.sentAt)},...(r.signed?.at?[{Field:'Signed',Value:stamp(r.signed.at)}]:[]),{Field:'Exported',Value:stamp(nowLocal())}],[14,40]),'Report');XLSX.utils.book_append_sheet(wb,sheetFrom(logRows(p.id,r.day),[11,7,10,9,70,18,22]),'Activity log');XLSX.utils.book_append_sheet(wb,sheetFrom(crewRows(p.id,r.day),[11,20,22,24,10,10,8,18]),'Personnel');XLSX.utils.book_append_sheet(wb,sheetFrom(cargoRows(p),[10,34,18,10,14]),'Cargo');
+ XLSX.utils.book_append_sheet(wb,sheetFrom([{Field:'Report',Value:RT[r.type]},{Field:'Reference',Value:p.ref},{Field:'Report date',Value:r.day},{Field:'Prepared by',Value:userById(r.by).name},{Field:'Prepared',Value:stamp(r.preparedAt||r.sentAt)},...(r.type==='DAR'?(()=>{const d=reportData(r);return [{Field:'Shift',Value:(d.shift.start||'')+' - '+(d.shift.end||'ongoing')},{Field:'Draft fwd / aft (m)',Value:(d.shift.fwd||'-')+' / '+(d.shift.aft||'-')},{Field:'Gangs',Value:d.shift.gangs},{Field:'Scope for tomorrow',Value:d.scope}]})():[]),...(r.signed?.at?[{Field:'Signed',Value:stamp(r.signed.at)}]:[]),{Field:'Exported',Value:stamp(nowLocal())}],[14,40]),'Report');XLSX.utils.book_append_sheet(wb,sheetFrom(logRows(p.id,r.day),[11,7,10,9,70,18,22]),'Activity log');XLSX.utils.book_append_sheet(wb,sheetFrom(crewRows(p.id,r.day),[11,20,22,24,10,10,8,18]),'Personnel');{const d=reportData(r);if(d.totals)XLSX.utils.book_append_sheet(wb,sheetFrom(d.totals.map(t=>({'Cargo type':t.type,Planned:t.planned,'This shift':t.shift,Previous:t.prev,Remaining:t.remaining})),[14,10,10,10,10]),'Totals')}XLSX.utils.book_append_sheet(wb,sheetFrom(cargoRows(p),[10,30,16,10,20,...MS.map(()=>17)]),hasMs(p)?'Cargo tracker':'Cargo');
  writeBook(wb,`${p.ref}_${r.type}_${r.day}.xlsx`)}
 function xlsOps(){const wb=XLSX.utils.book_new();
  XLSX.utils.book_append_sheet(wb,sheetFrom(st.history.map(h=>({Reference:h.ref,Port:h.port,'Vessel type':h.vtype,Cargo:h.cargo,Pieces:h.pieces,'Tonnes':h.tons,'Days alongside':h.days})),[14,14,18,22,8,10,14]),'Jobs');
@@ -734,9 +804,9 @@ const ACT={
  gotoLog:()=>{ptab='log';location.hash='#project-p1';render()},
  ptab:k=>{ptab=k;render()},phGroup:v=>{phGroup=v==='1';render()},pfilter:f=>{pfilter=f;render()},
  addObj:()=>sheet(sheetHead('Add objective')+`${projSelect('ob-p')}<label class="f">Objective<input id="ob-x" placeholder="e.g. Confirm SPMT for 14:00"></label><label class="f">Due<input type="time" id="ob-t" value="${pad(Math.min(23,new Date().getHours()+2))}:00"></label><button class="btn or block" id="ob-go">${ic('check')} Add</button><p class="xs mute">You will get a reminder 45 minutes before it is due.</p>`,pane=>pane.querySelector('#ob-go').onclick=()=>{const x=pane.querySelector('#ob-x').value.trim();if(!x)return;st.objectives.push({id:uid('o'),pid:pane.querySelector('#ob-p').value,day:today(),text:x,due:pane.querySelector('#ob-t').value,done:false});touch();closeSheet();render();toast('Objective added · reminder set','bell')}),
- cargoStatus:a=>{const [pid,i]=a.split(':');const c=proj(pid).cargo[i];const seq=['In fabrication','Ready on quay','On board','At sea','Discharged','Delivered'];c.status=seq[(seq.indexOf(c.status)+1)%seq.length];touch();render()},
+ cargoStatus:a=>{const [pid,i]=a.split(':');const p_=proj(pid),c=p_.cargo[i];if(hasMs(p_)){const k=msLast(c)+1;if(k>=MS.length){toast(c.id+' is already handed over');return}setMs(p_,c,MS[k][0],today()+'T'+nowHM());touch();render();toast(c.id+' · '+MS[k][1]+' '+nowHM());return}const seq=['In fabrication','Ready on quay','On board','At sea','Discharged','Delivered'];c.status=seq[(seq.indexOf(c.status)+1)%seq.length];touch();render()},
  vesselPick:pid=>sheet(sheetHead('Choose vessel','Particulars fill into the job and its reports')+st.vessels.map(v=>`<button class="card" data-v="${v.id}" style="display:block;width:100%;text-align:left;border:0;cursor:pointer"><b>${esc(v.name)}</b><div class="xs mute">${esc(v.type)} · IMO ${esc(v.imo)} · ${esc(v.loa)} · ${esc(v.cranes)}</div></button>`).join(''),pane=>pane.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{proj(pid).vessel=b.dataset.v;touch();closeSheet();render();toast('Vessel details updated')})),
- newProject:()=>sheet(sheetHead('New project')+`<label class="f">Project name<input id="np-n" placeholder="e.g. Transformer delivery — Houston"></label><div class="f2"><label class="f">Client<input id="np-c"></label><label class="f">Port<input id="np-p" placeholder="Port of Houston"></label></div><label class="f">Vessel<select id="np-v">${st.vessels.map(v=>`<option value="${v.id}">${esc(v.name)} — ${esc(v.type)}</option>`).join('')}</select></label><button class="btn or block" id="np-go">${ic('plus')} Create project</button><p class="xs mute">A Dropbox folder is created for the project automatically.</p>`,pane=>pane.querySelector('#np-go').onclick=()=>{const n=pane.querySelector('#np-n').value.trim();if(!n){toast('Give the project a name','alert');return}const id=uid('p');const ref='MNR-26-0'+(413+st.projects.length);st.projects.unshift({id,ref,name:n,client:pane.querySelector('#np-c').value||'New client',clientContact:'Client contact',clientEmail:'client@example.com',port:pane.querySelector('#np-p').value||'TBC',berth:'TBC',from:'TBC',to:'TBC',vessel:pane.querySelector('#np-v').value,status:'Loading planned',type:'Project cargo',start:today(),end:S0.dayKey(3),progress:0,lead:U().id,office:U().role==='manager'?'Antwerp':'USA',dropbox:'/Manora Projects/2026/'+ref+' '+n,cargo:[{id:'PC-01',desc:'Cargo piece',dims:'TBC',wt:0,status:'Ready on quay'}]});touch();closeSheet();location.hash='#project-'+id;dropboxSync('Project folder created in Dropbox')}),
+ newProject:()=>sheet(sheetHead('New project')+`<label class="f">Project name<input id="np-n" placeholder="e.g. Transformer delivery — Houston"></label><div class="f2"><label class="f">Client<input id="np-c"></label><label class="f">Port<input id="np-p" placeholder="Port of Houston"></label></div><label class="f">Vessel<select id="np-v">${st.vessels.map(v=>`<option value="${v.id}">${esc(v.name)} — ${esc(v.type)}</option>`).join('')}</select></label><button class="btn or block" id="np-go">${ic('plus')} Create project</button><p class="xs mute">A Dropbox folder is created for the project automatically.</p>`,pane=>pane.querySelector('#np-go').onclick=()=>{const n=pane.querySelector('#np-n').value.trim();if(!n){toast('Give the project a name','alert');return}const id=uid('p');const ref='MU20260'+(412+st.projects.length);st.projects.unshift({id,ref,name:n,client:pane.querySelector('#np-c').value||'New client',clientContact:'Client contact',clientEmail:'client@example.com',port:pane.querySelector('#np-p').value||'TBC',berth:'TBC',from:'TBC',to:'TBC',vessel:pane.querySelector('#np-v').value,status:'Loading planned',type:'Project cargo',start:today(),end:S0.dayKey(3),progress:0,lead:U().id,office:U().role==='manager'?'Antwerp':'USA',dropbox:'/Manora Projects/2026/'+ref+' '+n,cargo:[{id:'PC-01',desc:'Cargo piece',dims:'TBC',wt:0,status:'Ready on quay'}]});touch();closeSheet();location.hash='#project-'+id;dropboxSync('Project folder created in Dropbox')}),
  signIn:pid=>signInSheet(pid),
  signOut:sid=>{const s=st.signins.find(x=>x.id===sid);s.out=today()+'T'+nowHM();touch();render();toast(crewById(s.cid).name+' signed out')},
  newReport:a=>newReportSheet(a),editReport:editReportSheet,signReport:signSheet,
