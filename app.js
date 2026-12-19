@@ -499,13 +499,17 @@ function quickLogSheet(keep){const pid=capPid(),p=proj(pid);
  sheet(sheetHead('Quick log','One tap logs it at the current time · '+p.ref)+`
  ${p.cargo.length?`<div class="qls">Lift <span>Pick the piece, then tap each step as it happens</span></div>
  <div class="qpc">${p.cargo.map(x=>`<button class="${x.id===qlPiece?'on':''} ${isDone(x)?'done':''}" data-pc="${esc(x.id)}">${isDone(x)?ic('check'):''}${esc(x.id)}</button>`).join('')}</div>
- <div class="qsteps">${LIFT.map(([k,l],i)=>`<button data-ev="${k}" class="${ls.done[k]?'done':''} ${i===nxt?'next':''}"><i>${ls.done[k]?ic('check'):i+1}</i><b>${l}</b><small>${ls.done[k]||(i===nxt?'Next':'')}</small></button>`).join('')}</div>`:''}
+ <div class="qsteps">${LIFT.map(([k,l],i)=>`<button data-ev="${k}" class="${ls.done[k]?'done':''} ${i===nxt?'next':''}"><i>${ls.done[k]?ic('check'):i+1}</i><b>${l}</b><small>${ls.done[k]?ls.done[k]:(i===nxt?'Tap now':'')}</small></button>`).join('')}</div>${Object.keys(ls.done).length?'<p class="qhint">Tapped by mistake? Tap a green step to undo it.</p>':''}`:''}
  <div class="qls">Operations</div>
  <div class="qops">${QOPS.map(([l],k)=>`<button data-op="${k}">${esc(l)}</button>`).join('')}</div>
  <button class="btn line block" data-q="x" style="margin-top:14px">${ic('pen')} Write something else</button>`,
  pane=>{
   pane.querySelectorAll('[data-pc]').forEach(b=>b.onclick=()=>{qlPiece=b.dataset.pc;haptic();quickLogSheet(true)});
   pane.querySelectorAll('[data-ev]').forEach(b=>b.onclick=()=>{const k=b.dataset.ev,i=LIFT.findIndex(x=>x[0]===k),l=LIFT[i][1],id=qlPiece,t=nowHM();
+   if(b.classList.contains('done')){const c=p.cargo.find(c=>c.id===id);const gone=st.logs.filter(x=>x.pid===pid&&x.piece===id&&x.ev&&dayOf(x.t)===today()&&LIFT.findIndex(y=>y[0]===x.ev)>=i);
+    gone.forEach(x=>{if(x.ev==='landed'&&c&&hasMs(p)&&c.ms){const pk=phaseKey(p);if(c.ms[pk]===x.t){delete c.ms[pk];msNormalize(p)}}});
+    st.logs=st.logs.filter(x=>!gone.includes(x));touch();save();render();quickLogSheet(true);
+    toast(`Undone · ${gone.length>1?LIFT.slice(i).filter(y=>gone.some(g=>g.ev===y[0])).map(y=>y[1]).join(', '):l} ${id}`,'back');return}
    const txt=k==='hookon'?`Hook on — ${id}`:k==='hookoff'?`Hook off — ${id}`:k==='floated'?`${id} floated`:`${id} landed on ${p.phase==='Discharge'?'quay':hasMs(p)?'barge':'SPMT'}`;
    addLog(pid,t,'Lift',txt,id,'',k);render();
    if(k==='hookoff'){const n=nextPiece(p);if(n)qlPiece=n.id}
