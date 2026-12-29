@@ -148,8 +148,8 @@ async function signIn(email,password){
   if(prev&&prev!==a.uid)await wipe();
   saveAuth(a);expired=false;members=mine;await setMeta('uid',a.uid);await setMeta('members',mine);await sync();
 }
-async function join(email,code,password){
-  const r=await req('/functions/v1/join',{method:'POST',headers:J,body:JSON.stringify({email,code,password})},false);
+async function join(email,code,password,link='',name=''){
+  const r=await req('/functions/v1/join',{method:'POST',headers:J,body:JSON.stringify({email,code,password,...(link&&{link,name})})},false);
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Could not finish setting up.');
   return signIn(email,password);
 }

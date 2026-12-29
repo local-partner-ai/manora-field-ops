@@ -1,4 +1,4 @@
-const V='its-v1';
+const V='its-v2';
 const ASSETS=['./','./index.html','./app.css','./config.js','./store.js','./report.js','./app.js','./manifest.webmanifest','./icons/icon-192.png','./icons/apple-touch-icon.png','../vendor/jspdf.umd.min.js','../vendor/xlsx.mini.min.js','../fonts/barlow-latin-400-normal.woff2','../fonts/barlow-latin-500-normal.woff2','../fonts/barlow-latin-600-normal.woff2','../fonts/barlow-latin-700-normal.woff2'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(ASSETS.map(a=>new Request(a,{cache:'reload'})))));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('its-')&&x!==V).map(x=>caches.delete(x)))));self.clients.claim()});
