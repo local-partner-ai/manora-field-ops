@@ -2,10 +2,10 @@
    Every change is written to IndexedDB together with a queued operation, then pushed in order when there is a connection. */
 window.Store=(()=>{
 const {url:URL_,key:KEY}=window.ITS;
-const TABLES=['projects','cargo_lines','shifts','log_entries','counts','photos','reports'];
+const TABLES=['projects','cargo_lines','shifts','crew','signins','objectives','log_entries','counts','photos','reports','exceptions','docs'];
 const rows=Object.fromEntries(TABLES.map(t=>[t,new Map()]));
 let ops=[],cursors={},members=[],db,auth=null,expired=false,busy=false,again=false,lastSync=null,offline=!navigator.onLine,problem='';
-const subs=[];const emit=()=>subs.forEach(f=>f());
+let rev=0;const subs=[];const emit=()=>subs.forEach(f=>f());
 const uuid=()=>crypto.randomUUID();
 const iso=()=>new Date().toISOString();
 
@@ -32,14 +32,14 @@ async function init(){
 }
 /* ---------- local writes ---------- */
 async function commit(table,row,op,blob){
-  const before=rows[table].get(row.id);rows[table].set(row.id,row);ops.push(op);
+  const before=rows[table].get(row.id);rows[table].set(row.id,row);ops.push(op);rev++;
   try{
     await tx(['rows','ops','blobs'],'readwrite',t=>{
       t.objectStore('rows').put(row,table+'|'+row.id);
       if(blob)t.objectStore('blobs').put(blob,row.id);
       const q=t.objectStore('ops').add(op);q.onsuccess=()=>{op.seq=q.result};
     });
-  }catch(e){if(before)rows[table].set(row.id,before);else rows[table].delete(row.id);ops=ops.filter(o=>o!==op);emit();throw e}
+  }catch(e){if(before)rows[table].set(row.id,before);else rows[table].delete(row.id);ops=ops.filter(o=>o!==op);rev++;emit();throw e}
   emit();sync();return row;
 }
 const add=(table,fields,blob)=>{const row={id:uuid(),created_at:iso(),deleted:false,...fields};return commit(table,row,{kind:'insert',table,id:row.id,fields:{...row}},blob)};
@@ -82,6 +82,11 @@ async function pushOne(op){
     if(b){r=await call('/storage/v1/object/photos/'+op.id+'.jpg',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:b,timeout:60000});
       if(!r.ok){const t=await r.text();if(r.status!==409&&!/duplicate|already exists/i.test(t))return 'The photo could not be uploaded'}}
   }
+  if(op.table==='docs'&&op.kind==='insert'){
+    const b=await ask('blobs',s=>s.get(op.id));
+    if(b){r=await call('/storage/v1/object/docs/'+op.id,{method:'POST',headers:{'Content-Type':op.fields.mime},body:b,timeout:180000});
+      if(!r.ok){const t=await r.text();if(r.status!==409&&!/duplicate|already exists/i.test(t))return 'The document could not be uploaded'}}
+  }
   if(op.kind==='insert')r=await call('/rest/v1/'+op.table+'?on_conflict=id',{method:'POST',headers:{...J,Prefer:'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify(op.fields)});
   else r=await call('/rest/v1/'+op.table+'?select=id&id=eq.'+encodeURIComponent(op.id),{method:'PATCH',headers:{...J,Prefer:'return=representation'},body:JSON.stringify(op.fields)});
   if(!r.ok){let m='';try{m=(await r.json()).message}catch(e){}return m||'The server refused this change'}
@@ -102,7 +107,7 @@ async function pull(){
       for(const s of list){
         if(!last||s.updated_at>last)last=s.updated_at;
         const row={...s};for(const o of ops)if(o.table===t&&o.id===s.id&&o.kind==='patch')Object.assign(row,o.fields);
-        if(JSON.stringify(rows[t].get(s.id))!==JSON.stringify(row)){rows[t].set(s.id,row);put.push(row)}
+        if(JSON.stringify(rows[t].get(s.id))!==JSON.stringify(row)){rows[t].set(s.id,row);rev++;put.push(row)}
       }
       if(put.length){changed=true;await tx(['rows'],'readwrite',x=>put.forEach(p=>x.objectStore('rows').put(p,t+'|'+p.id)))}
       if(list.length<1000)break;
@@ -110,7 +115,7 @@ async function pull(){
     cursors[t]=last;
   }
   const r=await call('/rest/v1/members?select=user_id,name,role');
-  if(r.ok){const m=await r.json();if(JSON.stringify(m)!==JSON.stringify(members)){members=m;changed=true;await setMeta('members',m)}}
+  if(r.ok){const m=await r.json();if(JSON.stringify(m)!==JSON.stringify(members)){members=m;changed=true;rev++;await setMeta('members',m)}}
   lastSync=iso();await setMeta('cursors',cursors);await setMeta('lastSync',lastSync);
   return changed;
 }
@@ -135,10 +140,10 @@ const retry=async()=>{for(const o of ops)if(o.failed){delete o.failed;await tx([
 /* drop refused changes and reload the server's version */
 const discard=async()=>{const bad=ops.filter(o=>o.failed);
   await tx(['ops','rows'],'readwrite',t=>bad.forEach(o=>{t.objectStore('ops').delete(o.seq);if(o.kind==='insert')t.objectStore('rows').delete(o.table+'|'+o.id)}));
-  ops=ops.filter(o=>!o.failed);bad.forEach(o=>o.kind==='insert'&&rows[o.table].delete(o.id));cursors={};await setMeta('cursors',{});emit();return sync()};
+  ops=ops.filter(o=>!o.failed);bad.forEach(o=>o.kind==='insert'&&rows[o.table].delete(o.id));cursors={};rev++;await setMeta('cursors',{});emit();return sync()};
 
 /* ---------- sign-in ---------- */
-async function wipe(){await tx(['rows','ops','blobs','meta'],'readwrite',t=>['rows','ops','blobs','meta'].forEach(s=>t.objectStore(s).clear()));TABLES.forEach(t=>rows[t].clear());ops=[];cursors={};members=[];lastSync=null;Object.keys(urls).forEach(k=>{URL.revokeObjectURL(urls[k]);delete urls[k]})}
+async function wipe(){rev++;await tx(['rows','ops','blobs','meta'],'readwrite',t=>['rows','ops','blobs','meta'].forEach(s=>t.objectStore(s).clear()));TABLES.forEach(t=>rows[t].clear());ops=[];cursors={};members=[];lastSync=null;Object.keys(urls).forEach(k=>{URL.revokeObjectURL(urls[k]);delete urls[k]})}
 async function signIn(email,password){
   const r=await req('/auth/v1/token?grant_type=password',{method:'POST',headers:J,body:JSON.stringify({email:email.trim().toLowerCase(),password})},false);
   if(!r.ok)throw new Error('That email and password don\'t match.');
@@ -162,10 +167,15 @@ async function photoURL(id){if(urls[id])return urls[id];
   if(!b){const r=await call('/storage/v1/object/authenticated/photos/'+id+'.jpg',{timeout:60000});if(!r.ok)throw new Error('Photo not available yet');b=await r.arrayBuffer();await tx(['blobs'],'readwrite',t=>{t.objectStore('blobs').put(b,id)})}
   return urls[id]=URL.createObjectURL(new Blob([b],{type:'image/jpeg'}))}
 
-return {init,add,patch,all,get,raw,sync,retry,discard,signIn,join,signOut,photoURL,uuid,
+/* documents stay on the phone once opened or added, so they work without a signal */
+async function docData(id){let b=await ask('blobs',s=>s.get(id));if(!b){const r=await call('/storage/v1/object/authenticated/docs/'+id,{timeout:180000});if(!r.ok)throw new Error('Document not available yet');b=await r.arrayBuffer();await tx(['blobs'],'readwrite',t=>{t.objectStore('blobs').put(b,id)})}return b}
+const docSaved=async id=>!!(await ask('blobs',s=>s.getKey(id)));
+async function docLink(id){const r=await call('/storage/v1/object/sign/docs/'+id,{method:'POST',headers:J,body:'{"expiresIn":3600}'});if(!r.ok)throw new Error('Document not available yet');return URL_+'/storage/v1'+(await r.json()).signedURL}
+
+return {init,add,patch,all,get,raw,sync,retry,discard,signIn,join,signOut,photoURL,docData,docSaved,docLink,uuid,
   on:f=>subs.push(f),
   me:()=>{const m=auth&&members.find(x=>x.user_id===auth.uid);return m?{...m,email:auth.email}:null},
   memberName:id=>members.find(m=>m.user_id===id)?.name||'',
-  signedIn:()=>!!auth,
+  signedIn:()=>!!auth,rev:()=>rev,members:()=>members,
   status:()=>({offline,busy,expired,problem,waiting:ops.filter(o=>!o.failed).length,failed:ops.filter(o=>o.failed),lastSync})};
 })();
