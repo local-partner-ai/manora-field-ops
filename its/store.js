@@ -2,7 +2,7 @@
    Every change is written to IndexedDB together with a queued operation, then pushed in order when there is a connection. */
 window.Store=(()=>{
 const {url:URL_,key:KEY}=window.ITS;
-const TABLES=['projects','cargo_lines','shifts','crew','signins','objectives','log_entries','counts','photos','reports'];
+const TABLES=['projects','cargo_lines','shifts','crew','signins','objectives','log_entries','counts','photos','reports','exceptions','docs'];
 const rows=Object.fromEntries(TABLES.map(t=>[t,new Map()]));
 let ops=[],cursors={},members=[],db,auth=null,expired=false,busy=false,again=false,lastSync=null,offline=!navigator.onLine,problem='';
 let rev=0;const subs=[];const emit=()=>subs.forEach(f=>f());
@@ -81,6 +81,11 @@ async function pushOne(op){
     const b=await ask('blobs',s=>s.get(op.id));
     if(b){r=await call('/storage/v1/object/photos/'+op.id+'.jpg',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:b,timeout:60000});
       if(!r.ok){const t=await r.text();if(r.status!==409&&!/duplicate|already exists/i.test(t))return 'The photo could not be uploaded'}}
+  }
+  if(op.table==='docs'&&op.kind==='insert'){
+    const b=await ask('blobs',s=>s.get(op.id));
+    if(b){r=await call('/storage/v1/object/docs/'+op.id,{method:'POST',headers:{'Content-Type':op.fields.mime},body:b,timeout:180000});
+      if(!r.ok){const t=await r.text();if(r.status!==409&&!/duplicate|already exists/i.test(t))return 'The document could not be uploaded'}}
   }
   if(op.kind==='insert')r=await call('/rest/v1/'+op.table+'?on_conflict=id',{method:'POST',headers:{...J,Prefer:'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify(op.fields)});
   else r=await call('/rest/v1/'+op.table+'?select=id&id=eq.'+encodeURIComponent(op.id),{method:'PATCH',headers:{...J,Prefer:'return=representation'},body:JSON.stringify(op.fields)});
@@ -162,7 +167,12 @@ async function photoURL(id){if(urls[id])return urls[id];
   if(!b){const r=await call('/storage/v1/object/authenticated/photos/'+id+'.jpg',{timeout:60000});if(!r.ok)throw new Error('Photo not available yet');b=await r.arrayBuffer();await tx(['blobs'],'readwrite',t=>{t.objectStore('blobs').put(b,id)})}
   return urls[id]=URL.createObjectURL(new Blob([b],{type:'image/jpeg'}))}
 
-return {init,add,patch,all,get,raw,sync,retry,discard,signIn,join,signOut,photoURL,uuid,
+/* documents stay on the phone once opened or added, so they work without a signal */
+async function docData(id){let b=await ask('blobs',s=>s.get(id));if(!b){const r=await call('/storage/v1/object/authenticated/docs/'+id,{timeout:180000});if(!r.ok)throw new Error('Document not available yet');b=await r.arrayBuffer();await tx(['blobs'],'readwrite',t=>{t.objectStore('blobs').put(b,id)})}return b}
+const docSaved=async id=>!!(await ask('blobs',s=>s.getKey(id)));
+async function docLink(id){const r=await call('/storage/v1/object/sign/docs/'+id,{method:'POST',headers:J,body:'{"expiresIn":3600}'});if(!r.ok)throw new Error('Document not available yet');return URL_+'/storage/v1'+(await r.json()).signedURL}
+
+return {init,add,patch,all,get,raw,sync,retry,discard,signIn,join,signOut,photoURL,docData,docSaved,docLink,uuid,
   on:f=>subs.push(f),
   me:()=>{const m=auth&&members.find(x=>x.user_id===auth.uid);return m?{...m,email:auth.email}:null},
   memberName:id=>members.find(m=>m.user_id===id)?.name||'',

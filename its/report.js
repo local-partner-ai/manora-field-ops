@@ -28,6 +28,11 @@ const JOB=['ref','name','client','craft','vessel','voyage','imo','prev_port','po
 const RT={DAR:'Daily Activity Log',VSR:'Vessel Survey Report'};
 const SURVEY=['Hatch covers and coamings','Tank top and deck condition','Lashing points and D-rings','Cargo gear certificates','Stability booklet and lifting plan','Cargo condition on arrival','Seafastening'].map(x=>[x,'Not checked','']);
 const VINFO=[['type','Type'],['flag','Flag'],['built','Built'],['loa','LOA'],['beam','Beam'],['draft','Draft'],['dwt','DWT'],['gear','Cargo gear'],['master','Master']];
+/* parts of a report that can be left out of the copy that goes to a client */
+const SECTIONS={DAR:[['draft','Draft and gangs'],['summary','Summary'],['totals','Cargo totals'],['crew','Personnel'],['photos','Photos'],['scope','Scope for next shift'],['remarks','Remarks']],VSR:[['info','Vessel particulars'],['photos','Photos'],['remarks','Remarks']]};
+const has=(d,k)=>!d.hide?.includes(k);
+/* expected against counted for the whole job, with the problems noted on each cargo */
+const check=pid=>{const ss=shifts(pid),live=new Set(ss.map(s=>s.id)),ex=S.all('exceptions').filter(e=>e.project_id===pid);return lines(pid).map(l=>{const got=S.all('counts').filter(c=>c.line_id===l.id&&live.has(c.shift_id)).reduce((a,c)=>a+c.qty,0),mine=ex.filter(e=>e.line_id===l.id).sort(tie);return {l,got,diff:got-l.planned,ex:mine,damaged:mine.filter(e=>e.kind==='Damage').reduce((a,e)=>a+e.qty,0)}})};
 const lineName=id=>{const l=id&&S.raw('cargo_lines',id);return l?(l.bl?l.bl+' ':'')+l.cargo:''};
 const hm=iso=>{if(!iso)return '';const d=new Date(iso);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 const hours=(a,b)=>Math.max(0,(new Date(b)-new Date(a))/36e5);
@@ -39,17 +44,20 @@ const autoScope=(op,ts)=>{const left=ts.filter(t=>t.left>0);if(!ts.length)return
 const dur=m=>`${Math.floor(m/60)}h ${String(Math.round(m%60)).padStart(2,'0')}m`;
 /* photographed notebook pages are kept with the job but only go in a report if someone picks them */
 const PAGE='Notebook page',standard=ph=>ph.filter(x=>x.caption!==PAGE);
-function content(r){
+function content(r){const d=full(r),h=d.hide;
+  // what is left out is not stored with the approved copy either
+  if(h.includes('draft'))Object.assign(d.shift,{fwd:'',aft:'',gangs:''});if(h.includes('summary'))d.summary='';if(h.includes('totals'))d.totals=[];if(h.includes('crew'))d.crew=[];if(h.includes('photos'))d.photos=[];if(h.includes('scope'))d.scope='';if(h.includes('remarks'))d.remarks='';if(h.includes('info'))d.info={};return d}
+function full(r){
   const p=S.get('projects',r.project_id)||{},sh=r.kind==='VSR'?null:S.get('shifts',r.id);
   const pick=ph=>(r.photo_ids?ph.filter(x=>r.photo_ids.includes(x.id)):standard(ph)).map(x=>({id:x.id,caption:x.caption||'',time:x.taken_at||'',cargo:lineName(x.line_id),body:S.get('log_entries',x.entry_id)?.body||''}));
-  const base={v:2,kind:r.kind||'DAR',job:Object.fromEntries(JOB.map(k=>[k,p[k]||''])),info:p.vessel_info||{},remarks:r.remarks||''};
+  const base={v:2,hide:r.hidden||[],kind:r.kind||'DAR',job:Object.fromEntries(JOB.map(k=>[k,p[k]||''])),info:p.vessel_info||{},remarks:r.remarks||''};
   if(!sh){return {...base,day:r.day,survey:r.survey||SURVEY,photos:pick(S.all('photos').filter(x=>x.project_id===r.project_id&&(r.photo_ids||[]).includes(x.id)).sort((a,b)=>a.id<b.id?-1:1))}}
   const es=entries(sh),byT=(a,b)=>order(sh,a.taken_at||'00:00')-order(sh,b.taken_at||'00:00')||(a.id<b.id?-1:1);
   const photos=pick(S.all('photos').filter(x=>x.shift_id===sh.id).sort(byT)),ts=totals(p.id,sh,r.line_notes||{});
   const crew=signins(sh.id).map(s=>{const c=S.raw('crew',s.crew_id)||{};return {name:c.name||'',role:c.role||'',company:c.company||'',in:hm(s.time_in),out:hm(s.time_out),h:s.time_out?+hours(s.time_in,s.time_out).toFixed(2):null}});
   const hold=es.filter(e=>['Weather','Delay'].includes(e.kind)).reduce((a,e)=>a+span(e.start_time,e.end_time),0);
   const done=ts.filter(t=>t.now),people=new Set(crew.map(c=>c.name+c.company)).size,mh=crew.reduce((a,c)=>a+(c.h||0),0);
-  const summary=[done.length?done.map(t=>`${t.now} ${cargoName(t)}`).join(', ')+' '+({Load:'loaded',Discharge:'discharged'}[p.operation]||'handled'):'No cargo counted',hold?`downtime ${dur(hold)}`:'',people?`${people} crew signed in${mh?`, ${mh.toFixed(1)} man-hours`:''}`:'',`${es.length} log ${es.length===1?'entry':'entries'}, ${photos.length} photo${photos.length===1?'':'s'}`].filter(Boolean).join(' · ');
+  const summary=[done.length?done.map(t=>`${t.now} ${cargoName(t)}`).join(', ')+' '+({Load:'loaded',Discharge:'discharged'}[p.operation]||'handled'):'No cargo counted',hold?`downtime ${dur(hold)}`:'',people&&!(r.hidden||[]).includes('crew')?`${people} crew signed in${mh?`, ${mh.toFixed(1)} man-hours`:''}`:'',`${es.length} log ${es.length===1?'entry':'entries'}${(r.hidden||[]).includes('photos')?'':`, ${photos.length} photo${photos.length===1?'':'s'}`}`].filter(Boolean).join(' · ');
   return {...base,day:sh.day,number:shifts(p.id).findIndex(s=>s.id===sh.id)+1,
     shift:{day:sh.day,name:sh.name,no:sh.no,start:sh.start_time||'',end:sh.end_time||'',st:sh.st_hours??null,ot:sh.ot_hours??null,fwd:sh.draft_fwd||'',aft:sh.draft_aft||'',gangs:sh.gangs||''},
     summary,totals:ts,entries:es.map(e=>({s:e.start_time,e:e.end_time||'',hatch:e.hatch||'',body:e.body,cargo:lineName(e.line_id)})),crew,photos,scope:r.scope??autoScope(p.operation,ts)};
@@ -75,15 +83,15 @@ function html(r){
   const d=view(r),ok=final(r),kv=rows=>`<table class="kv">${rows.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v)||'-'}</td></tr>`).join('')}</table>`;
   const cell=(img,n,l)=>`<div><div class="sl">${/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(img||'')?`<img src="${img}" alt="Signature">`:''}</div><b>${esc(n||'')}</b><span>${esc(l)}</span></div>`;
   let b=`<h4>PROJECT</h4>${kv([...head(d),...meta(r,d)])}`;
-  if(d.kind==='VSR')b+=`<h4>VESSEL PARTICULARS</h4>${kv([['Name',d.job.vessel],['IMO',d.job.imo],...VINFO.map(([k,l])=>[l,d.info?.[k]])])}<h4>SURVEY FINDINGS</h4><table><tr><th>Item</th><th>Condition</th><th>Remarks</th></tr>${d.survey.map(([a,c,n])=>`<tr><td>${esc(a)}</td><td>${esc(c)}</td><td>${esc(n)}</td></tr>`).join('')}</table>`;
-  else{const s=d.shift;b+=`<h4>SHIFT</h4>${kv([['Shift',`${s.name}, ${s.start?mil(s.start):'-'} to ${s.end?mil(s.end):'ongoing'}`],['Operation',d.job.operation],['Straight time / overtime',`${hrs(s.st)} h / ${hrs(s.ot)} h`],['Draft (fwd / aft)',s.fwd||s.aft?`${s.fwd||'-'} / ${s.aft||'-'}`:''],['Gangs',s.gangs]])}
+  if(d.kind==='VSR')b+=`${has(d,'info')?`<h4>VESSEL PARTICULARS</h4>${kv([['Name',d.job.vessel],['IMO',d.job.imo],...VINFO.map(([k,l])=>[l,d.info?.[k]])])}`:''}<h4>SURVEY FINDINGS</h4><table><tr><th>Item</th><th>Condition</th><th>Remarks</th></tr>${d.survey.map(([a,c,n])=>`<tr><td>${esc(a)}</td><td>${esc(c)}</td><td>${esc(n)}</td></tr>`).join('')}</table>`;
+  else{const s=d.shift;b+=`<h4>SHIFT</h4>${kv([['Shift',`${s.name}, ${s.start?mil(s.start):'-'} to ${s.end?mil(s.end):'ongoing'}`],['Operation',d.job.operation],['Straight time / overtime',`${hrs(s.st)} h / ${hrs(s.ot)} h`],...(has(d,'draft')?[['Draft (fwd / aft)',s.fwd||s.aft?`${s.fwd||'-'} / ${s.aft||'-'}`:''],['Gangs',s.gangs]]:[])])}
   ${d.summary?`<h4>SUMMARY</h4><p class="pre">${esc(d.summary)}</p>`:''}
-  <h4>OPERATIONAL TOTALS</h4>${d.totals.length?`<table class="tot"><tr><th>B/L and cargo</th><th>Planned</th><th>This shift</th><th>Previous</th><th>Left</th></tr>${d.totals.map(t=>`<tr><td>${t.bl?`<small>${esc(t.bl)}</small>`:''}${esc(cargoName(t))}${t.note?`<em>* ${esc(t.note)}</em>`:''}</td><td>${t.planned}</td><td><b>${t.now}</b></td><td>${t.prev}</td><td>${t.left}</td></tr>`).join('')}</table>`:'<p class="pre">No cargo entered.</p>'}
+  ${has(d,'totals')?`<h4>OPERATIONAL TOTALS</h4>${d.totals.length?`<table class="tot"><tr><th>B/L and cargo</th><th>Planned</th><th>This shift</th><th>Previous</th><th>Left</th></tr>${d.totals.map(t=>`<tr><td>${t.bl?`<small>${esc(t.bl)}</small>`:''}${esc(cargoName(t))}${t.note?`<em>* ${esc(t.note)}</em>`:''}</td><td>${t.planned}</td><td><b>${t.now}</b></td><td>${t.prev}</td><td>${t.left}</td></tr>`).join('')}</table>`:'<p class="pre">No cargo entered.</p>'}`:''}
   <h4>ACTIVITY LOG</h4><table class="act"><tr><th>Time</th><th>Hatch</th><th>Activity</th></tr>${d.entries.map(e=>`<tr><td><b>${range(e.s,e.e)}</b></td><td>${esc(e.hatch)}</td><td>${esc(e.body)}</td></tr>`).join('')||'<tr><td colspan="3">No entries.</td></tr>'}</table>
   ${d.crew?.length?`<h4>PERSONNEL</h4><table class="pers"><tr><th>Name</th><th>Role</th><th>Company</th><th>In</th><th>Out</th><th>Hrs</th></tr>${d.crew.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.role)}</td><td>${esc(c.company)}</td><td>${mil(c.in)}</td><td>${c.out?mil(c.out):'on site'}</td><td>${c.h==null?'-':c.h.toFixed(1)}</td></tr>`).join('')}</table>`:''}`}
   if(d.photos.length)b+=`<h4>PHOTOS</h4>${groups(d.photos).map(g=>`<div class="pgh">${esc(g.label)}</div><div class="pg">${g.items.map(x=>`<figure><img data-photo="${esc(x.id)}" alt=""><figcaption>${esc(caption(x))}</figcaption></figure>`).join('')}</div>`).join('')}`;
   if(d.scope)b+=`<h4>SCOPE FOR NEXT SHIFT</h4><p class="pre">${esc(d.scope)}</p>`;
-  b+=`<h4>REMARKS</h4><p class="pre">${esc(d.remarks||'No further remarks.')}</p><h4>SIGN-OFF</h4><div class="sig">${cell(d.sign?.img,d.sign?.name,'For Integrated Terminal Services')}${cell(d.sign?.wimg,d.sign?.witness,wit(d.job))}</div>`;
+  b+=`${has(d,'remarks')?`<h4>REMARKS</h4><p class="pre">${esc(d.remarks||'No further remarks.')}</p>`:''}<h4>SIGN-OFF</h4><div class="sig">${cell(d.sign?.img,d.sign?.name,'For Integrated Terminal Services')}${cell(d.sign?.wimg,d.sign?.witness,wit(d.job))}</div>`;
   return `<div class="paper"><div class="ph"><img src="brand/logo-white.png" alt="Integrated Terminal Services"><div class="dt">${RT[d.kind||'DAR'].toUpperCase()}<small>${esc([d.job.ref,shortDay(d.day||d.shift.day),d.number&&'Report '+d.number].filter(Boolean).join(' · '))}</small></div></div><div class="stripe"></div>${ok?'':'<div class="draft">Draft, not approved</div>'}<div class="pb">${b}</div></div>`;
 }
 
@@ -112,14 +120,14 @@ async function pdf(r){
   const para=t=>{y+=1.5;for(const l of(font(0,9.5),doc.splitTextToSize(plain(t),IN))){need(5);font(0,9.5);doc.text(l,M,y+2);y+=4.4}y+=5};
   top();
   H('PROJECT');kv([...head(d),...meta(r,d)]);
-  if(d.kind==='VSR'){H('VESSEL PARTICULARS');kv([['Name',d.job.vessel],['IMO',d.job.imo],...VINFO.map(([k,l])=>[l,d.info?.[k]])]);H('SURVEY FINDINGS');table([{h:'Item',w:66},{h:'Condition',w:34,b:1},{h:'Remarks',w:IN-100}],d.survey)}
-  else{const s=d.shift;H('SHIFT');table([{h:'Shift',w:38},{h:'Start',w:20},{h:'Finish',w:20},{h:'ST hours',w:20},{h:'OT hours',w:20},{h:'Draft fwd / aft',w:32},{h:'Gangs',w:IN-150}],[[s.name,mil(s.start)||'-',mil(s.end)||'-',hrs(s.st),hrs(s.ot),s.fwd||s.aft?`${s.fwd||'-'} / ${s.aft||'-'}`:'-',s.gangs||'-']]);
+  if(d.kind==='VSR'){if(has(d,'info')){H('VESSEL PARTICULARS');kv([['Name',d.job.vessel],['IMO',d.job.imo],...VINFO.map(([k,l])=>[l,d.info?.[k]])])}H('SURVEY FINDINGS');table([{h:'Item',w:66},{h:'Condition',w:34,b:1},{h:'Remarks',w:IN-100}],d.survey)}
+  else{const s=d.shift;const dr=has(d,'draft');H('SHIFT');table([{h:'Shift',w:dr?38:IN-80},{h:'Start',w:20},{h:'Finish',w:20},{h:'ST hours',w:20},{h:'OT hours',w:20},...(dr?[{h:'Draft fwd / aft',w:32},{h:'Gangs',w:IN-150}]:[])],[[s.name,mil(s.start)||'-',mil(s.end)||'-',hrs(s.st),hrs(s.ot),...(dr?[s.fwd||s.aft?`${s.fwd||'-'} / ${s.aft||'-'}`:'-',s.gangs||'-']:[])]]);
     if(d.summary){H('SUMMARY');para(d.summary)}
     if(d.totals.length){H('OPERATIONAL TOTALS: '+(d.job.operation||'').toUpperCase());table([{h:'Bill of lading',w:40},{h:'Cargo',w:IN-120},{h:'Planned',w:20,r:1},{h:'This shift',w:20,r:1,b:1},{h:'Previous',w:20,r:1},{h:'Remaining',w:20,r:1}],d.totals.map(t=>[t.bl,cargoName(t)+(t.note?'\n* '+t.note:''),t.planned,t.now,t.prev,t.left]))}
     H('ACTIVITY LOG');table([{h:'Start / stop',w:28,b:1},{h:'Hatch',w:18},{h:'Activity',w:IN-46}],d.entries.length?d.entries.map(e=>[range(e.s,e.e),e.hatch,e.body]):[['','','No entries.']]);
     if(d.crew?.length){H('PERSONNEL');table([{h:'Name',w:44},{h:'Role',w:40},{h:'Company',w:IN-134},{h:'In',w:16},{h:'Out',w:18},{h:'Hours',w:16,r:1}],d.crew.map(c=>[c.name,c.role,c.company,mil(c.in),c.out?mil(c.out):'on site',c.h==null?'-':c.h.toFixed(1)]))}}
   if(d.scope){H('SCOPE FOR NEXT SHIFT');para(d.scope)}
-  H('REMARKS');para(d.remarks||'No further remarks.');
+  if(has(d,'remarks')){H('REMARKS');para(d.remarks||'No further remarks.')}
   need(48);H('SIGN-OFF');y+=20;const sw=(IN-12)/2;
   [[d.sign?.img,d.sign?.name,'For Integrated Terminal Services'],[d.sign?.wimg,d.sign?.witness,wit(d.job)]].forEach(([img,n,l],k)=>{const x=M+k*(sw+12);if(img)try{const p=doc.getImageProperties(img),s=Math.min(sw/p.width,17/p.height);doc.addImage(img,'PNG',x,y-1-p.height*s,p.width*s,p.height*s)}catch(e){}doc.setDrawColor(...INK);doc.setLineWidth(.3);doc.line(x,y,x+sw,y);font(0,8.5,GREY);doc.text(l,x,y+4);doc.text('Name: '+plain(n),x,y+11);doc.text('Date and time: '+(img?plain(stamp(d.sign.at)):''),x,y+16)});y+=26;
   if(d.photos.length){H('PHOTOS',75);const pw=(IN-6)/2,ph=62;
@@ -140,11 +148,12 @@ function xlsx(pid,only){
   const p=S.get('projects',pid),all=shifts(pid),ss=only?all.filter(s=>s.id===only):all,last=ss[ss.length-1],b=book();
   b.put('Job',[...JOB.map(k=>({Field:k.replace(/_/g,' '),Value:p[k]||''})),...VINFO.map(([k,l])=>({Field:'vessel '+l.toLowerCase(),Value:(p.vessel_info||{})[k]||''}))],[20,40]);
   b.put('Totals',totals(pid,last,reportOf(last||{})?.line_notes||{}).map(t=>({'Bill of lading':t.bl,Cargo:t.cargo,Unit:t.unit,Hold:t.hold,Planned:t.planned,...(only?{'This shift':t.now,Previous:t.prev}:{Done:t.now+t.prev}),Remaining:t.left,Note:t.note})),[24,30,12,14,10,10,10,10,40]);
+  if(!only)b.put('Cargo check',check(pid).map(c=>({'Bill of lading':c.l.bl,Cargo:c.l.cargo,Unit:c.l.unit,Stowed:c.l.hold,'Weight (MT)':c.l.weight_mt==null?null:+c.l.weight_mt,Expected:c.l.planned,Counted:c.got,Difference:c.diff,Damaged:c.damaged,Notes:c.ex.map(e=>`${e.kind} ${e.qty}${e.body?': '+e.body:''}`).join('; ')})),[24,30,12,24,12,10,10,11,10,60]);
   b.put('Shifts',ss.map(s=>({Date:s.day,Shift:s.name,Start:s.start_time,Finish:s.end_time,'ST hours':s.st_hours,'OT hours':s.ot_hours,'Draft fwd':s.draft_fwd,'Draft aft':s.draft_aft,Gangs:s.gangs,Report:reportOf(s)?.status||'not started',Remarks:reportOf(s)?.remarks||''})),[12,16,8,8,9,9,10,10,20,12,50]);
   b.put('Activity log',ss.flatMap(s=>entries(s).map(e=>({Date:s.day,Shift:s.name,Start:e.start_time,Stop:e.end_time,Hatch:e.hatch,Category:e.kind||'General',Cargo:lineName(e.line_id),Description:e.body,'Logged by':S.memberName(e.created_by),Source:e.source}))),[12,16,8,8,8,11,24,70,18,14]);
   b.put('Counts',ss.flatMap(s=>S.all('counts').filter(c=>c.shift_id===s.id).map(c=>{const l=S.raw('cargo_lines',c.line_id)||{};return {Date:s.day,Shift:s.name,Time:c.counted_at,'Bill of lading':l.bl,Cargo:l.cargo,Quantity:c.qty,Hatch:c.hatch,'Counted by':S.memberName(c.created_by)}})),[12,16,8,24,30,10,8,18]);
   b.put('Crew hours',crewRows(ss),[12,16,22,20,24,10,10,8,18]);
   return b.file(only?`${safe(p)}_daily-log_${last.day}_${last.no}.xlsx`:safe(p)+'_field-log.xlsx');
 }
-return {esc,mil,range,mins,span,hm,hours,dur,order,longDay,shortDay,stamp,dock,shifts,lines,entries,totals,signins,cargoName,lineName,build,view,stale,signState,print:r=>print(content(r)),final,html,pdf,fileName,xlsx,crewXlsx,RT,SURVEY,VINFO,autoScope,PAGE,standard};
+return {esc,mil,range,mins,span,hm,hours,dur,order,longDay,shortDay,stamp,dock,shifts,lines,entries,totals,signins,cargoName,lineName,build,view,stale,signState,print:r=>print(content(r)),final,html,pdf,fileName,xlsx,crewXlsx,RT,SURVEY,VINFO,SECTIONS,check,full,autoScope,PAGE,standard};
 })();
