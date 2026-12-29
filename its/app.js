@@ -227,15 +227,21 @@ function syncSheet(){const s=S.status(),n=s.waiting;
 
 /* ---------- sign-in ---------- */
 let gating='';
+/* a one-time sign-up link looks like  #join=<id>.<code>  (the part after # is never sent to the web host) */
+const joinLink=()=>{const m=location.hash.match(/^#join=([a-z0-9]+)\.([A-Za-z0-9]+)$/);return m?{id:m[1],code:m[2]}:null};
+const dropLink=()=>history.replaceState(null,'',location.pathname+location.search);
 function gate(again){
-  if(gating&&!again&&$('#gate'))return;gating='in';$('#tabs').hidden=true;$('#fab').hidden=true;$('#top').innerHTML='<div class="brand"><b>ITS Field Log</b></div>';
-  const draw=()=>{$('#view').innerHTML=`<form id="gate"><h1>${gating==='in'?'Sign in':'Set up your account'}</h1>${gating==='in'?'':'<p>Use the email and invite code you were given, then choose a password.</p>'}
-    ${field('Email','email','','type="email" autocomplete="username" autocapitalize="none" required')}${gating==='in'?'':field('Invite code','code','','autocapitalize="characters" autocomplete="one-time-code" required')}${field(gating==='in'?'Password':'Choose a password (10 characters or more)','pw','',`type="password" autocomplete="${gating==='in'?'current-password':'new-password'}" required`)}
+  if(gating&&!again&&$('#gate'))return;const L=again?null:joinLink();gating=L?'link':'in';$('#tabs').hidden=true;$('#fab').hidden=true;$('#top').innerHTML='<div class="brand"><b>ITS Field Log</b></div>';
+  const draw=()=>{$('#view').innerHTML=`<form id="gate"><h1>${gating==='in'?'Sign in':'Set up your account'}</h1>${gating==='in'?'':`<p>${gating==='link'?'Enter your name and email, then choose a password.':'Use the email and invite code you were given, then choose a password.'}</p>`}
+    ${gating==='link'?field('Your name, as it should appear on reports','name','','autocomplete="name" maxlength="60" required'):''}${field('Email','email','','type="email" autocomplete="username" autocapitalize="none" required')}${gating!=='new'?'':field('Invite code','code','','autocapitalize="characters" autocomplete="one-time-code" required')}${field(gating==='in'?'Password':'Choose a password (10 characters or more)','pw','',`type="password" autocomplete="${gating==='in'?'current-password':'new-password'}" required`)}
     <p class="err" role="alert"></p><button class="btn wide" type="submit">${gating==='in'?'Sign in':'Create account'}</button><button class="link" type="button">${gating==='in'?'I have an invite code':'I already have an account'}</button></form>`;
     const f=$('#gate');$('.link',f).onclick=()=>{gating=gating==='in'?'new':'in';draw()};
-    f.onsubmit=async e=>{e.preventDefault();const b=$('.btn',f),er=$('.err',f);if(b.disabled)return;b.disabled=true;er.textContent='';try{const em=f.elements.email.value,pw=f.elements.pw.value;gating==='in'?await S.signIn(em,pw):await S.join(em,f.elements.code.value,pw);gating='';render()}catch(x){er.textContent=x.message==='No connection'?'No connection. You need to be online to sign in.':x.message}b.disabled=false}};
+    f.onsubmit=async e=>{e.preventDefault();const b=$('.btn',f),er=$('.err',f);if(b.disabled)return;b.disabled=true;er.textContent='';try{const em=f.elements.email.value,pw=f.elements.pw.value;gating==='in'?await S.signIn(em,pw):gating==='link'?await S.join(em,L.code,pw,L.id,f.elements.name.value):await S.join(em,f.elements.code.value,pw);const viaLink=gating==='link';if(L)dropLink();gating='';render();if(viaLink&&!matchMedia('(display-mode:standalone)').matches)homeTip()}catch(x){er.textContent=x.message==='No connection'?'No connection. You need to be online to sign in.':x.message}b.disabled=false}};
   draw();
 }
+
+/* on iPhone the installed app keeps its own sign-in, so say so before they start working in the browser */
+const homeTip=()=>sheet('You\'re set up',`<p>For use on site, add this app to your home screen: open the browser\'s Share or menu button, then choose Add to Home Screen. Open it from there and sign in with the same email and password.</p><div class="btns"><button type="button" class="btn" data-close>Got it</button></div>`);
 
 /* ---------- start ---------- */
 let queued=false;
