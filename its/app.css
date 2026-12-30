@@ -413,3 +413,4 @@ label.f textarea{line-height:1.4}::placeholder{color:#7a8794;opacity:1}
 
 .who2{flex:1;min-width:0}.who2 div{overflow-wrap:anywhere}
 .lnk{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;font:500 16px/1.4 Barlow,sans-serif;word-break:break-all;resize:none;margin-bottom:12px;background:#fff;color:inherit}
+.paper .mr .nt td{padding-top:0;color:#5b6b7d;text-align:left!important;overflow-wrap:anywhere}.paper .mr tr:has(+.nt) td{border-bottom:0}.paper .mr .sum td{background:#fff2aa;font-weight:700}.paper .mr td:first-child{overflow-wrap:anywhere}
