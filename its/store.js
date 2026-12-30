@@ -114,8 +114,11 @@ async function pull(){
     }
     cursors[t]=last;
   }
-  const r=await call('/rest/v1/members?select=user_id,name,role');
-  if(r.ok){const m=await r.json();if(JSON.stringify(m)!==JSON.stringify(members)){members=m;changed=true;rev++;await setMeta('members',m)}}
+  const r=await call('/rest/v1/members?select=user_id,name,role,removed_at');
+  if(r.ok){const m=await r.json();
+    // someone whose access was removed gets an empty list: take the job data off this phone
+    if(!m.some(x=>x.user_id===auth.uid)){saveAuth(null);await wipe();problem='Your access has been removed. Ask your office if that is a mistake.';return true}
+    if(JSON.stringify(m)!==JSON.stringify(members)){members=m;changed=true;rev++;await setMeta('members',m)}}
   lastSync=iso();await setMeta('cursors',cursors);await setMeta('lastSync',lastSync);
   return changed;
 }
@@ -158,6 +161,8 @@ async function join(email,code,password,link='',name=''){
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Could not finish setting up.');
   return signIn(email,password);
 }
+/* managing people needs a connection, and the server checks that a director is asking */
+async function people(action,o={}){const r=await call('/functions/v1/people',{method:'POST',headers:J,body:JSON.stringify({action,...o})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'That did not work. Try again.');return j}
 async function signOut(){if(auth)req('/auth/v1/logout?scope=local',{method:'POST'}).catch(()=>{});saveAuth(null);expired=false;await wipe();emit()}
 
 /* ---------- photos ---------- */
@@ -172,7 +177,7 @@ async function docData(id){let b=await ask('blobs',s=>s.get(id));if(!b){const r=
 const docSaved=async id=>!!(await ask('blobs',s=>s.getKey(id)));
 async function docLink(id){const r=await call('/storage/v1/object/sign/docs/'+id,{method:'POST',headers:J,body:'{"expiresIn":3600}'});if(!r.ok)throw new Error('Document not available yet');return URL_+'/storage/v1'+(await r.json()).signedURL}
 
-return {init,add,patch,all,get,raw,sync,retry,discard,signIn,join,signOut,photoURL,docData,docSaved,docLink,uuid,
+return {init,add,patch,all,get,raw,sync,retry,discard,signIn,join,people,signOut,photoURL,docData,docSaved,docLink,uuid,
   on:f=>subs.push(f),
   me:()=>{const m=auth&&members.find(x=>x.user_id===auth.uid);return m?{...m,email:auth.email}:null},
   memberName:id=>members.find(m=>m.user_id===id)?.name||'',
