@@ -410,3 +410,6 @@ label.f textarea{line-height:1.4}::placeholder{color:#7a8794;opacity:1}
 .usual{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.usual:first-child{border:0}.usual input[type=time]{width:128px;flex:none;height:44px;border:1.5px solid var(--line);border-radius:10px;padding:6px 8px;font-size:16px;background:#fff}
 .rowbtn.ex{flex:1 1 100%;align-items:center;gap:8px;padding:4px 0;min-height:40px}
 .names{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:12px}.names .card{margin:0}
+
+.who2{flex:1;min-width:0}.who2 div{overflow-wrap:anywhere}
+.lnk{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;font:500 16px/1.4 Barlow,sans-serif;word-break:break-all;resize:none;margin-bottom:12px;background:#fff;color:inherit}
